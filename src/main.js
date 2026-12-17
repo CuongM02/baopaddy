@@ -476,7 +476,7 @@ function rebuildHero() {
   hero.root.traverse((o) => o.geometry && !o.geometry.isInstancedBufferGeometry && o.geometry.dispose());
   hero = chibi(G.look);
   scene.add(hero.root);
-  pick(sel);
+  pick(sel < 0 ? null : sel);
 }
 const me = { up: false, fy: 0, x: 0, z: 5, y: 0, ry: PI, vx: 0, vz: 0, ph: 0, act: null, ride: false, sit: null, swim: false, fish: null, jy: 0, jv: 0, land: 0 };
 const hashS = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -867,17 +867,20 @@ const PL = Array.from({ length: touch ? 3 : 5 }, () => {
 });
 
 /* ---------- giao diện ---------- */
-let sel = 0;
+let sel = 0; // ô đang cầm trong thanh 1-9; -1 là tay không
 $('#bar').innerHTML = ITEMS.map((o, i) => `<button data-i="${i}" title="${o.n}" aria-label="${o.n}">${o.ic}<s>${i + 1}</s><u></u></button>`).join('');
 const slots = [...$('#bar').children];
+/** Cầm ô i (vượt hai đầu thì vòng lại); i = null là cất hết, tay không. */
 const pick = (i) => {
-  sel = (i + ITEMS.length) % ITEMS.length;
+  sel = i == null ? -1 : (i + ITEMS.length) % ITEMS.length;
   slots.forEach((b, j) => b.classList.toggle('on', j == sel));
-  for (const m of hero.hold.children) m.visible = m.name == ITEMS[sel].k;
-  if (playing) slots[sel].scrollIntoView({ block: 'nearest', inline: 'center' });
-  if (me.fish && ITEMS[sel].k != 'rod') stopFish();
+  for (const m of hero.hold.children) m.visible = sel >= 0 && m.name == ITEMS[sel].k;
+  if (playing && sel >= 0) slots[sel].scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (me.fish && (sel < 0 || ITEMS[sel].k != 'rod')) stopFish();
 };
-slots.forEach((b, i) => (b.onclick = () => pick(i)));
+/** Bấm số hoặc bấm ô: bấm lại đúng ô đang cầm thì cất đi thành tay không, bấm lần nữa thì cầm lại. */
+const choose = (i) => pick(i == sel ? null : i);
+slots.forEach((b, i) => (b.onclick = () => choose(i)));
 const seenN = () => Object.keys(G.seen).length,
   kindsN = () => Object.keys(G.found).length,
   qProg = (q) => (q[0] == 'seen' ? seenN() : q[0] == 'kinds' ? kindsN() : G.qn);
@@ -1688,7 +1691,7 @@ $('#bagGrid').onclick = (e) => {
 };
 $('#bagBar').onclick = (e) => {
   const b = e.target.closest('[data-b]');
-  if (b) (pick(+b.dataset.b), bag());
+  if (b) (choose(+b.dataset.b), bag());
 };
 $('#bBag').onclick = bag;
 
@@ -2206,7 +2209,7 @@ function ctx() {
   const fx = me.x + sin(me.ry) * 0.9,
     fz = me.z + cos(me.ry) * 0.9,
     fo = nearForage(fx, fz, 1.1) || nearForage(me.x, me.z, 1.1);
-  const it = ITEMS[sel].k;
+  const it = sel >= 0 ? ITEMS[sel].k : null; // null: tay không (vẫn nói chuyện, vuốt ve, nhặt, hái được)
   if (fo && fo.mat) {
     const m = MATS[fo.k];
     if (m.tool && it != m.tool) return { n: `Cầm ${m.tool == 'hoe' ? 'cuốc (phím 1)' : 'cuốc chim (phím 4)'} để lấy ${m.n.toLowerCase()}`, f: SFX.no };
@@ -2233,7 +2236,7 @@ function ctx() {
     const s = castSpot();
     return s ? { n: 'Thả câu', f: () => castLine(s) } : { n: 'Đứng sát mép nước để câu', f: SFX.no };
   }
-  if (G.water < WMAX && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
+  if (G.water < WMAX && it && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
   const k = target,
     t = G.tiles[k];
   if (!k) return null;
@@ -2997,9 +3000,10 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     bag();
   }
-  if (/^Digit[1-9]$/.test(e.code)) pick(+e.code[5] - 1);
-  if (e.code == 'BracketLeft' || e.code == 'KeyQ') pick(sel - 1);
-  if (e.code == 'BracketRight') pick(sel + 1);
+  if (/^Digit[1-9]$/.test(e.code)) choose(+e.code[5] - 1);
+  // Q, ] chuyển ô trước, ô sau; đang tay không thì Q lấy ô cuối, ] lấy ô đầu
+  if (e.code == 'BracketLeft' || e.code == 'KeyQ') pick(sel < 0 ? -1 : sel - 1);
+  if (e.code == 'BracketRight') pick(sel < 0 ? 0 : sel + 1);
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => (keys[e.code] = 0));
