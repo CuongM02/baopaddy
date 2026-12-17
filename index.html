@@ -23,9 +23,9 @@
         </div>
         <button id="bMenu" class="pn" aria-expanded="false">Menu</button>
         <div id="btns">
-          <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
+          <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn" title="Tủ đồ (O)">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn" title="Sổ tay khám phá (J)">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
           ><button id="bSeason" class="pn">Đổi mùa</button><button id="bGfx" class="pn">Đồ họa</button
-          ><button id="bSound" class="pn" aria-pressed="true">Tắt tiếng</button><button id="bHelp" class="pn">Trợ giúp</button>
+          ><button id="bSound" class="pn" aria-pressed="true">Tắt tiếng</button><button id="bView" class="pn">Góc nhìn</button><button id="bHelp" class="pn">Trợ giúp</button>
         </div>
       </div>
       <div id="side"><canvas id="mini" title="Bấm để mở bản đồ (M)"></canvas><div id="where" class="pn"></div></div>
@@ -34,6 +34,7 @@
       <div id="talk" class="pn" hidden></div>
       <button id="buildTip" class="pn" hidden></button>
       <div id="fx"></div>
+      <div id="cross" hidden></div>
       <div id="touch">
         <div id="stick"><i></i></div>
         <button id="ren" hidden>Tên</button><button id="ride" hidden>Cưỡi</button><button id="jump">Nhảy</button><button id="act">Làm</button>
@@ -78,8 +79,10 @@
           <dd>Đặt tên cho bạn thú đang đứng gần.</dd>
           <dt>1 đến 9, Q, ]</dt>
           <dd>Chọn dụng cụ, hạt giống.</dd>
-          <dt>Tab, B, J, M, V, C</dt>
+          <dt>Tab, B, J, M, O, C</dt>
           <dd>Gùi đồ, xây dựng (trong nhà là bày nội thất), sổ tay, bản đồ, tủ đồ, chế tạo (đứng cạnh bàn chế tạo). Bấm lại phím để đóng.</dd>
+          <dt>V</dt>
+          <dd>Đổi góc nhìn: máy quay sau lưng hoặc nhìn bằng mắt capy. Kéo chuột để nhìn quanh.</dd>
           <dt>Nguyên liệu</dt>
           <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt. Mỗi vùng có loại riêng, xem trong Gùi (I).</dd>
           <dt>Công thức</dt>

@@ -121,6 +121,26 @@ canvas#c {
   padding: 0 14px;
   font-size: 15px;
 }
+/* máy tính đã có phím B (xây) và C (chế tạo, hoặc E ở bàn chế tạo) nên ẩn hai nút;
+   máy cảm ứng không có bàn phím thì vẫn giữ, trên điện thoại chúng nằm trong Menu */
+body:not(.tc) #bBuild,
+body:not(.tc) #bCraft,
+body:not(.tc) #bView {
+  display: none;
+}
+/* góc nhìn thứ nhất: chấm nhỏ giữa màn hình */
+#cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px #0005;
+  pointer-events: none;
+}
 #quest {
   position: absolute;
   left: 12px;

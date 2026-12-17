@@ -29,6 +29,7 @@ import {
   part,
   bake,
   grp,
+  CLS,
 } from './kit.js';
 import {
   sv,
@@ -2940,7 +2941,15 @@ const keys = {};
 let yaw = 0.35,
   pitch = 0.36,
   dist = 8,
-  joy = [0, 0];
+  joy = [0, 0],
+  fpv = false, // góc nhìn thứ nhất (phím V); không lưu
+  fpPitch = 0.3; // góc cúi đầu khi nhìn bằng mắt capy: dương là nhìn xuống
+/** Phím V: đổi giữa máy quay sau lưng và góc nhìn thứ nhất (nhìn bằng mắt capy, kéo chuột để nhìn quanh). */
+function toggleView() {
+  fpv = !fpv;
+  fpPitch = 0.3;
+  toast(fpv ? 'Góc nhìn thứ nhất' : 'Góc nhìn sau lưng', 'Bấm V để đổi lại', '');
+}
 addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.code == 'Escape') {
@@ -2959,7 +2968,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   // bấm lại phím vừa mở hộp thoại thì đóng nó
-  const shut = { Tab: '#bag', KeyI: '#bag', KeyB: inside ? '#furn' : '#build', KeyJ: '#book', KeyV: '#ward', KeyC: '#craft' }[e.code];
+  const shut = { Tab: '#bag', KeyI: '#bag', KeyB: inside ? '#furn' : '#build', KeyJ: '#book', KeyO: '#ward', KeyC: '#craft' }[e.code];
   if (shut && !$(shut).hidden) {
     e.preventDefault();
     $(shut).hidden = true;
@@ -2982,7 +2991,8 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyJ') book();
   if (e.code == 'KeyC') craftHere();
   if (e.code == 'KeyB' || e.code == 'KeyX') buildKey();
-  if (e.code == 'KeyV') ward();
+  if (e.code == 'KeyO') ward();
+  if (e.code == 'KeyV') toggleView();
   if (e.code == 'KeyI' || e.code == 'Tab') {
     e.preventDefault();
     bag();
@@ -3015,6 +3025,9 @@ cv.onpointermove = (e) => {
       a = hypot(p[0] - o[0], p[1] - o[1]),
       b = hypot(e.clientX - o[0], e.clientY - o[1]);
     dist = clamp((dist * a) / max(b, 1), 4, 22);
+  } else if (fpv) {
+    yaw -= dx * 0.005;
+    fpPitch = clamp(fpPitch + dy * 0.004, -1.2, 1.35);
   } else {
     yaw -= dx * 0.006;
     pitch = clamp(pitch + dy * 0.004, 0.08, 1.25);
@@ -3078,6 +3091,7 @@ $('#btns').addEventListener('click', () => {
   $('#bMenu').setAttribute('aria-expanded', false);
 });
 $('#ren').onclick = ren;
+$('#bView').onclick = toggleView;
 
 /* ---------- giờ trong ngày ---------- */
 const SKY = [
@@ -3724,15 +3738,31 @@ function doors(dt) {
     }
 }
 /** Trong nhà: ẩn tường nào chắn giữa máy quay và phòng, thắp đèn phòng. */
+let fpOn = false; // góc nhìn thứ nhất đang dùng thật (không mở gùi, tủ đồ)
+/** Trần ván gỗ cho phòng rộng w, sâu d; chỉ cần ở góc nhìn thứ nhất (máy quay sau lưng nhìn từ trên xuống nên phòng để hở). */
+function ceiling(w, d) {
+  const W = w + 0.3,
+    n = Math.ceil(W / 0.34),
+    pw = W / n,
+    L = [];
+  for (let i = 0; i < n; i++) L.push(part(box(pw - 0.015, 0.05, d + 0.3), i % 2 ? '#8a5d39' : '#9a6b43', [-W / 2 + pw * (i + 0.5), 0, 0], undefined, undefined, CLS.wood));
+  for (const z of [-d / 4, d / 4]) L.push(part(box(W, 0.14, 0.16), '#6e4527', [0, -0.09, z], undefined, undefined, CLS.wood));
+  L.push(part(box(W, 0.03, d + 0.3), '#3e2716', [0, 0.04, 0], undefined, undefined, CLS.wood)); // tấm lót sẫm phía trên: khe giữa ván thành rãnh tối, không lọt trời
+  const m = mk(L);
+  m.position.y = WALLH + 0.03;
+  return m;
+}
 function roomView() {
   const [vx, vz] = toL(cp.x, cp.z),
     l = hypot(vx, vz) || 1;
   for (const w of inside.R.walls) {
-    const show = (w.n[0] * vx + w.n[1] * vz) / l < 0.3;
+    const show = fpOn || (w.n[0] * vx + w.n[1] * vz) / l < 0.3;
     w.o.visible = show;
     if (w.glow) w.glow.visible = show;
   }
-  roomL.position.set(inside.cx, inside.y + WALLH + 0.9, inside.cz);
+  if (fpOn && !inside.R.ceil) inside.R.g.add((inside.R.ceil = ceiling(inside.w, inside.d)));
+  if (inside.R.ceil) inside.R.ceil.visible = fpOn;
+  roomL.position.set(inside.cx, inside.y + WALLH + (fpOn ? -0.3 : 0.9), inside.cz); // có trần thì đèn treo dưới trần
   roomL.intensity = 4 + night * 16;
 }
 function step(dt) {
@@ -3772,6 +3802,7 @@ function step(dt) {
   me.vz += (wz - me.vz) * k;
   const v = hypot(me.vx, me.vz);
   if (il > 0.05) me.ry = turn(me.ry, atan2(wx, wz), 1 - Math.exp(-dt * 12));
+  if (fpv) me.ry = yaw + PI;
   if (!me.sit) {
     const [nx, nz] = inside ? roomBump(me.x + me.vx * dt, me.z + me.vz * dt, 0.3) : bump2(me.x + me.vx * dt, me.z + me.vz * dt, me.ride ? 0.75 : 0.34, me.jy > 0.3, true);
     // trâu không lội chỗ sâu
@@ -3861,12 +3892,14 @@ function step(dt) {
     bob.position.set(f.x, f.y + (f.ph == 'bite' ? -0.1 + sin(tt * 25) * 0.04 : sin(tt * 2.5) * 0.02), f.z);
   }
   if (me.ride) {
-    me.y += 0.95 + abs(sin(me.ph * 0.5)) * 0.06 * w;
+    // lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m: nâng gốc lên 1,55 m để ngồi hẳn trên lưng
+    me.y += 1.55 + abs(sin(me.ph * 0.5)) * 0.06 * w;
+    // chân dạng sang hai bên ôm lấy lưng trâu (không duỗi ra trước như ngồi ghế)
     for (const [l, q] of [
       [hr.lL, -1],
       [hr.lR, 1],
     ])
-      l.rotation.set(-1.2, 0, q * 0.75);
+      l.rotation.set(-0.35, 0, q * 1.2);
     hr.aL.rotation.set(-0.7, 0, 0);
     hr.aR.rotation.set(-0.7, 0, 0);
   }
@@ -4230,11 +4263,21 @@ function step(dt) {
     cp.set(me.x + sin(a) * (port ? 6.2 : 5.2), me.y + 1.75, me.z + cos(a) * (port ? 6.2 : 5.2));
     pv.set(me.x - (port ? 0 : cos(a) * 1.45), me.y + (port ? 0.55 : 1.2), me.z + (port ? 0 : sin(a) * 1.45));
   } else {
-    if (me.sit && !ptr.size && !calm && !inside) yaw += dt * 0.06;
+    fpOn = fpv && $('#bag').hidden && $('#ward').hidden;
+    if (me.sit && !ptr.size && !calm && !inside && !fpOn) yaw += dt * 0.06;
     if (inside) pitch = max(pitch, 0.5);
-    const d = inside ? min(dist, 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) + (me.ride ? 1.5 : 0);
-    cp.set(me.x + sin(yaw) * cos(pitch) * d, 0.85 + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
-    pv.set(me.x, me.y + 0.85, me.z);
+    if (fpOn) {
+      // mắt capy cao 1 m trên gốc; yaw là hướng máy quay sau lưng nên nhìn về phía ngược lại
+      const fx = -sin(yaw),
+        fz = -cos(yaw),
+        ey = me.y + 1;
+      cp.set(me.x + fx * 0.12, ey, me.z + fz * 0.12);
+      pv.set(cp.x + fx * cos(fpPitch), ey - sin(fpPitch), cp.z + fz * cos(fpPitch));
+    } else {
+      const d = inside ? min(dist, 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) + (me.ride ? 1.5 : 0);
+      cp.set(me.x + sin(yaw) * cos(pitch) * d, 0.85 + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
+      pv.set(me.x, me.y + 0.85, me.z);
+    }
     if (!$('#bag').hidden) {
       // gùi đồ: nhân vật đứng bên trái màn hình (điện thoại dọc: phía trên)
       const r = me.ry,
@@ -4252,7 +4295,7 @@ function step(dt) {
   }
   // đồi dốc chắn giữa máy quay và nhân vật: nâng máy quay lên cho thấy capy
   if (inside) roomView();
-  else if ($('#bag').hidden) for (let i = 1; i <= 5; i++) {
+  else if ($('#bag').hidden && !fpOn) for (let i = 1; i <= 5; i++) {
     const u = i / 5,
       gx = lerp(pv.x, cp.x, u),
       gz = lerp(pv.z, cp.z, u),
@@ -4260,12 +4303,15 @@ function step(dt) {
     if (need > 0) cp.y += need / u;
   }
   if (!inside) cp.y = max(cp.y, H(cp.x, cp.z) + 0.7, WL + 0.4);
-  const kk = camInit ? 1 - Math.exp(-dt * (playing ? 9 : 30)) : 1;
+  // góc nhìn thứ nhất bám sát mắt (chậm sẽ thấy trễ khi quay đầu)
+  const kk = camInit ? 1 - Math.exp(-dt * (playing && !fpOn ? 9 : 30)) : 1;
+  hr.root.visible = !(playing && fpOn);
+  if ($('#cross').hidden == (playing && fpOn)) $('#cross').hidden = !(playing && fpOn);
   camInit = true;
   cam.position.lerp(cp, kk);
   cl.lerp(pv, kk);
   cam.lookAt(cl);
-  U.pd.value = cam.position.distanceTo(hr.root.position);
+  U.pd.value = playing && fpOn ? -1 : cam.position.distanceTo(hr.root.position); // âm: tắt khoét lá (materials CLEAR)
   sky.position.copy(cam.position);
 }
 let ql = touch ? 2 : 1,
@@ -4504,6 +4550,8 @@ window.baopaddy = window.vuon = {
     yaw = o.yaw ?? yaw;
     pitch = o.pitch ?? pitch;
     dist = o.dist ?? dist;
+    if (o.fp !== undefined) fpv = !!o.fp;
+    fpPitch = o.fpPitch ?? fpPitch;
   },
   camera: cam,
   cl,

@@ -151,7 +151,8 @@ export function fur(geo, len = 0.05, den = 70, face = 0) {
 }
 
 // ---------- lá cây ----------
-const CLEAR = `vec2 sc=(gl_FragCoord.xy/uRes-vec2(.5,.47))*vec2(uRes.x/uRes.y,1.);float z=1./gl_FragCoord.w;if(z<uPD-.9&&length(sc)<.3*smoothstep(0.,.02,h2(floor(gl_FragCoord.xy))-smoothstep(.2,.3,length(sc))))discard;if(z<2.2&&h2(floor(gl_FragCoord.xy))>z/2.2)discard;`;
+// lá cây che giữa máy quay và nhân vật thì khoét lỗ, gần máy quay thì mờ dần; uPD âm (góc nhìn thứ nhất) thì tắt cả hai
+const CLEAR = `if(uPD>0.){vec2 sc=(gl_FragCoord.xy/uRes-vec2(.5,.47))*vec2(uRes.x/uRes.y,1.);float z=1./gl_FragCoord.w;if(z<uPD-.9&&length(sc)<.3*smoothstep(0.,.02,h2(floor(gl_FragCoord.xy))-smoothstep(.2,.3,length(sc))))discard;if(z<2.2&&h2(floor(gl_FragCoord.xy))>z/2.2)discard;}`;
 export const leafMat = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: twigTexture(), alphaTest: 0.42 }), {
   soft: 1,
   back: 0.5,
