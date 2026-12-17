@@ -9,6 +9,7 @@ Mục tiêu hình ảnh: chi tiết, ấm, gần các game cozy 3D trên PC, nh�
 - `npm run build`: bản web nhiều file trong `dist/web/`
 - `npm run single`: gộp thành một file `dist/baopaddy.html`, mở thẳng hoặc đăng lên web đều chạy
 - `python3 scripts/test.py [cảnh...]`: chơi thử tự động, ảnh lưu ở `shots/`. Chạy `npm run single` trước. Cần `pip install playwright` và Google Chrome (tự tìm ở chỗ cài mặc định, không cần `playwright install`). Trên Windows chạy bằng `python` và đặt `PYTHONIOENCODING=utf-8` để in được tiếng Việt. Các cảnh: title play close buf wide pond fire spring folk ward inside houses bighouses village village2 village3 chop fall rock shatter ride winter fp phone
+- `python3 scripts/coop.py`: thử Chơi cùng với hai trình duyệt riêng (tạo phòng, vào bằng mã và link mời, đi, nhảy, cưỡi trâu, vào nhà, đổi đồ, rời phòng), ảnh `shots/coop_*.png`. Tự bật máy chủ PeerJS trên máy (gói `peer`, cổng 9000, trang mở với `?peer=127.0.0.1:9000`). `--cloud` thì dùng máy chủ PeerJS công khai như bản đăng web.
 
 - Đăng web: repo GitHub `CuongM02/baopaddy` (công khai). Đẩy lên nhánh `main` thì GitHub Actions (`.github/workflows/pages.yml`) tự `npm run build` và đăng `dist/web` lên https://cuongm02.github.io/baopaddy/ sau khoảng một phút. Vì vậy chỉ đẩy khi test đã qua. Git trong repo này ký tên bằng địa chỉ no-reply của GitHub, đừng đổi sang email thật. `_ref`, `dist`, `shots` không đưa lên.
 
@@ -34,6 +35,8 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 | `src/kit.js` | Toán và cách dựng hình: `part`, `bake`, `blob`, `limbTube`, `leafBlade`, `box` |
 | `src/data.js` | Icon SVG, giá, nhiệm vụ, quà rừng `FORAGE`, cá `FISH`, nguyên liệu `MATS`, công thức `RECIPES` (bếp lửa, lò nướng, bàn chế tạo), công trình `BUILD` (nhà có `house:1` và `room:[rộng, sâu]`), nội thất `FURN`, quần áo `WEAR`, thú nuôi `ANIMALS`, thú cưng `PETS`, dân làng `VIL`, tính cách thú `TRAITS` |
 | `src/sound.js` | Âm thanh và nhạc tổng hợp |
+| `src/net.js` | Chơi cùng, phần đường truyền: PeerJS (WebRTC), chủ phòng là đầu mối hình sao (`create`, `join`, `send`, `leave`), mã phòng 5 chữ, kiểu tin nhắn ghi ở đầu tệp, lọc tin từ máy khác (`cleanS`, `cleanL`, `cleanN`) |
+| `src/mates.js` | Chơi cùng, phần trong game: capy của bạn bè (`chibi` + trâu riêng khi cưỡi), nội suy vị trí (`sample`, trễ `DELAY`), dáng `pose` chép theo capy trong `step()`, bảng tên `#tags`, chấm bản đồ `pins`, bảng `#coop` (phím P), link mời `?phong=MÃ`, nút Đến chỗ bạn (`warpTo` trong main.js) |
 
 ## Cách dựng hình
 - `part(hình, màu, vị trí, xoay, tỉ lệ, loại)`; `bake([...])` gộp nhiều part thành một mesh; `mk([...])` trả về mesh có bóng đổ.
@@ -56,7 +59,8 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 - Máy yếu tự hạ mức đồ họa trong `loop`. Thêm hiệu ứng nặng thì thêm cờ vào `QUALITY`.
 - `n8ao` cần `postprocessing` đi kèm và giữ three ở r160; nâng three phải thử lại AO và Reflector.
 
-- Phím: Space nhảy, E làm, F việc phụ, Tab gùi, B xây (trong nhà là bày nội thất), J sổ tay, C chế tạo (phải đứng cạnh bàn chế tạo `ban`), O tủ đồ, V đổi góc nhìn, M bản đồ. Trên máy tính không có nút Xây dựng, Chế tạo, Góc nhìn (đã có phím); máy cảm ứng (`body.tc`) thì có, nằm trong Menu. Bấm lại phím để đóng hộp thoại.
+- Phím: Space nhảy, E làm, F việc phụ, Tab gùi, B xây (trong nhà là bày nội thất), J sổ tay, C chế tạo (phải đứng cạnh bàn chế tạo `ban`), O tủ đồ, V đổi góc nhìn, M bản đồ, P chơi cùng. Trên máy tính không có nút Xây dựng, Chế tạo, Góc nhìn (đã có phím); máy cảm ứng (`body.tc`) thì có, nằm trong Menu. Bấm lại phím để đóng hộp thoại (trừ khi đang gõ trong ô chữ).
+- Chơi cùng: chỉ đồng bộ nhân vật (vị trí, hướng, tốc độ, cờ dáng `F` trong mates.js, dụng cụ, bộ đồ, tên), mỗi người vẫn một bản lưu, một vườn. Thêm dáng mới cho capy trong `step()` thì thêm cờ vào `F`, bật cờ trong `mine()` và vẽ trong `pose()` (độ cao khi cưỡi trâu cũng phải khớp: `RIDEY`). Đổi kiểu tin nhắn thì tăng `PROTO` trong net.js. Tin từ máy khác là dữ liệu lạ: tên chỉ gán bằng `textContent` (hoặc qua `esc` khi đưa vào `toast`), bộ đồ qua `cleanLook`. Bạn đang trong nhà thì ẩn (cờ `F.in`), mình trong nhà thì ẩn hết bạn; góc nhìn thứ nhất chỉ ẩn capy của mình, bạn bè vẫn hiện. Tên người chơi lưu ở khóa `baopaddy-name`, không nằm trong `G`. Chủ phòng thoát thì phòng tan, khách được báo.
 - Vào nhà ngay tại chỗ, không có màn chuyển cảnh: đi qua cửa thì `enterHouse` dựng căn phòng trùng chỗ ngôi nhà, ẩn mái và tường ngoài (`houseShell` cho nhà chính), `setHole` cấm cỏ mọc trong phòng. Nhà sàn chính có bậc thang: người chơi đi lên sàn cao `DECK` (`me.up`, `me.fy`), không có nút E vào nhà.
 - Trong nhà: biến `inside` (không lưu). Khi lưu, `G.p` là chỗ cửa ngoài. Đồ trong từng nhà ở `G.rooms['home' hoặc ô gốc]`, đồ chưa đặt ở `G.furn`. Dỡ nhà thì đồ về lại `G.furn`. Thêm logic ngoài trời mới thì nhớ bỏ qua khi `inside` (bơi, sương mù, thú cưng, mưa).
 - Góc nhìn thứ nhất (`fpv`, phím V, không lưu): máy quay ở mắt capy (gốc + 1 m), nhìn theo hướng ngược `yaw` nên vòng di chuyển giữ nguyên; `fpPitch` dương là cúi xuống. `fpOn` là đang dùng thật (gùi, tủ đồ mở thì quay lại máy quay thường). Khi `fpOn`: ẩn capy, `me.ry` theo hướng nhìn (E làm đúng thứ đang nhìn), `U.pd = -1` để tắt khoét lá gần máy quay (`CLEAR` trong materials.js), trong nhà hiện đủ bốn tường và trần ván `ceiling()`. Test bật bằng `cam({fp: 1, fpPitch})`.
@@ -84,4 +88,4 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 3. Hang động ở núi tuyết, khu rừng ẩn có thú hiếm
 4. Nội thất treo tường (tranh, kệ), đổi màu sàn và tường trong nhà
 5. Thay capy và trâu bằng mô hình .glb có xương
-6. Chơi nhiều người (cần máy chủ WebSocket)
+6. Chơi cùng: chuyển chủ phòng khi chủ phòng thoát, thấy thú cưng đi theo bạn, chat nhanh hoặc biểu cảm, cùng một thế giới (vườn chung) thì cần máy chủ riêng

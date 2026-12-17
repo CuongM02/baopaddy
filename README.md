@@ -6,8 +6,10 @@ Game nông trại và khám phá 3D thư giãn trên trình duyệt: một chú 
 
 Mỗi người chơi có vườn riêng, lưu ngay trong trình duyệt của mình.
 
+**Chơi cùng bạn bè** (nút Chơi cùng hoặc phím P): một người tạo phòng rồi gửi mã hoặc link mời, những người khác nhập mã để vào. Trong phòng mọi người thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, có tên trên đầu và chấm trên bản đồ; vườn và bản lưu vẫn của riêng từng người. Các máy nối thẳng với nhau (WebRTC qua PeerJS), không cần máy chủ riêng. Người tạo phòng thoát thì phòng đóng.
+
 ## Phím
-Di chuyển WASD, Space nhảy, E làm, F việc phụ, Tab gùi, B xây, J sổ tay, C chế tạo, V tủ đồ, M bản đồ, 1–9 chọn dụng cụ.
+Di chuyển WASD, Space nhảy, E làm, F việc phụ, Tab gùi, B xây, J sổ tay, C chế tạo, O tủ đồ, V góc nhìn thứ nhất, M bản đồ, P chơi cùng, 1–9 chọn dụng cụ.
 
 ## Chạy và sửa code
 Cần Node.js 18 trở lên.
@@ -15,4 +17,4 @@ Cần Node.js 18 trở lên.
 2. `npm run build` ra bản web trong `dist/web/`; `npm run single` gộp thành một file `dist/baopaddy.html`
 3. Đẩy lên nhánh `main` thì GitHub Actions tự build và đăng lại trang web
 
-Thư viện: three (MIT), n8ao (CC0), postprocessing (Zlib). Mô hình, texture và nhạc đều sinh bằng code trong project.
+Thư viện: three (MIT), n8ao (CC0), postprocessing (Zlib), peerjs (MIT). Mô hình, texture và nhạc đều sinh bằng code trong project.

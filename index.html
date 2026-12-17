@@ -24,6 +24,7 @@
         <button id="bMenu" class="pn" aria-expanded="false">Menu</button>
         <div id="btns">
           <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn" title="Tủ đồ (O)">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn" title="Sổ tay khám phá (J)">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
+          ><button id="bCoop" class="pn" title="Chơi cùng bạn bè (P)">Chơi cùng</button
           ><button id="bSeason" class="pn">Đổi mùa</button><button id="bGfx" class="pn">Đồ họa</button
           ><button id="bSound" class="pn" aria-pressed="true">Tắt tiếng</button><button id="bView" class="pn">Góc nhìn</button><button id="bHelp" class="pn">Trợ giúp</button>
         </div>
@@ -95,6 +96,8 @@
           <dd>Mua gà, bò, cừu ở sạp khi đã có chuồng. Mỗi ngày thu trứng, sữa, lông (phím F). Vuốt ve thì được gấp đôi.</dd>
           <dt>Thú cưng</dt>
           <dd>Nhận nuôi cún lạc gần nhà. Phím F khi đứng gần để chọn đi theo hay ở nhà trông vườn đuổi quạ.</dd>
+          <dt>Chơi cùng</dt>
+          <dd>Phím P: tạo phòng rồi gửi mã hoặc link mời cho bạn bè, hoặc nhập mã để vào phòng của bạn. Mỗi người giữ vườn riêng; trong phòng thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, có tên trên đầu và chấm trên bản đồ.</dd>
           <dt>Tủ đồ</dt>
           <dd>Phím V: đổi loài (capy, mèo, cáo, gấu, thỏ, gấu trúc, chó, cừu), nón, áo, phụ kiện và màu vải.</dd>
           <dt>Khám phá</dt>
@@ -186,6 +189,26 @@
         <h2 id="giftH">Tặng quà</h2>
         <div id="giftL"></div>
         <div class="end"><button data-x>Thôi</button></div>
+      </div>
+    </div>
+    <div id="coop" class="dlg" hidden>
+      <div>
+        <h2>Chơi cùng bạn bè</h2>
+        <p class="lead">Mỗi người giữ vườn và bản lưu riêng. Vào chung một phòng để thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng.</p>
+        <label for="coopName">Tên của bạn</label>
+        <input id="coopName" maxlength="16" autocomplete="off" placeholder="Ví dụ: Capy Mít" />
+        <div id="coopOff">
+          <div class="r"><button class="big" id="coopNew">Tạo phòng mới</button></div>
+          <label for="coopCode">Hoặc vào phòng của bạn bè</label>
+          <div class="r"><input id="coopCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã phòng" /><button id="coopJoin">Vào phòng</button></div>
+        </div>
+        <div id="coopOn" hidden>
+          <div class="r code">Mã phòng <b id="coopC"></b><button id="coopCopy">Chép link mời</button></div>
+          <input id="coopLink" readonly aria-label="Link mời" />
+          <ul id="coopL"></ul>
+        </div>
+        <p id="coopMsg" role="status"></p>
+        <div class="end"><button class="big" data-x>Chơi tiếp</button><button id="coopLeave" hidden>Rời phòng</button></div>
       </div>
     </div>
     <div id="name" class="dlg" hidden>

@@ -1001,3 +1001,113 @@ button.card {
 body:has(#bag:not([hidden])) :is(#bot, #touch, #quest) {
   visibility: hidden;
 }
+
+/* Chơi cùng: bảng tên trên đầu bạn bè và bảng phòng (phím P) */
+#tags {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 11px 1px 7px;
+  border-radius: 12px;
+  background: #22334dd9;
+  color: var(--giay);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  will-change: transform;
+  box-shadow: 0 2px 0 #0003;
+}
+.tag i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+#coop label {
+  display: block;
+  margin: 10px 0 4px;
+  font-weight: 700;
+}
+#coop input {
+  width: 100%;
+  font: inherit;
+  font-size: 19px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 3px solid var(--cham);
+  background: #fff;
+  color: var(--cham);
+  user-select: text;
+  -webkit-user-select: text;
+}
+#coopCode {
+  text-transform: uppercase;
+  letter-spacing: 3px;
+}
+#coop .r {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+#coop .r input {
+  flex: 1;
+}
+#coop .code {
+  font-weight: 700;
+  margin-top: 12px;
+}
+#coopC {
+  flex: 1;
+  font-size: 32px;
+  letter-spacing: 4px;
+  line-height: 1;
+}
+#coopLink {
+  margin-top: 8px;
+  font-size: 13px !important;
+  font-weight: 500;
+  padding: 4px 10px !important;
+  border-width: 2px !important;
+}
+#coopL {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+#coopL li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 2px solid #22334d18;
+}
+#coopL li i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #22334d40;
+}
+#coopL small {
+  display: block;
+  font-weight: 500;
+  font-size: 14px;
+}
+#coopMsg {
+  min-height: 1.35em;
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+#coopMsg.bad {
+  color: #c3440f;
+}
