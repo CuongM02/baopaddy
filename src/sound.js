@@ -1,0 +1,146 @@
+// Âm thanh tổng hợp bằng WebAudio, không dùng file nhạc.
+import { clamp, floor } from './kit.js';
+export const audioState = { on: true, playing: false };
+/* ---------- sound ---------- */
+let AC, master, echo;
+const tone = (f, d, v, type = 'triangle', to, t0 = 0) => {
+  if (!AC || !audioState.on) return;
+  const t = AC.currentTime + t0,
+    o = AC.createOscillator(),
+    g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(v, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g);
+  g.connect(master);
+  if (v < 0.07) g.connect(echo);
+  o.start(t);
+  o.stop(t + d + 0.05);
+};
+export const noise = (d, v, f) => {
+  if (!AC || !audioState.on) return;
+  const n = (AC.sampleRate * d) | 0,
+    b = AC.createBuffer(1, n, AC.sampleRate),
+    a = b.getChannelData(0);
+  for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = AC.createBufferSource(),
+    q = AC.createBiquadFilter(),
+    g = AC.createGain();
+  q.type = 'bandpass';
+  q.frequency.value = f;
+  g.gain.value = v;
+  s.buffer = b;
+  s.connect(q);
+  q.connect(g);
+  g.connect(master);
+  s.start();
+};
+export const SFX = {
+  dig() {
+    noise(0.18, 0.7, 500);
+    tone(130, 0.14, 0.2, 'sine', 60);
+  },
+  water() {
+    noise(0.5, 0.35, 2200);
+  },
+  pop() {
+    tone(420, 0.12, 0.18, 'sine', 840);
+    tone(660, 0.2, 0.12, 'sine', 990, 0.07);
+  },
+  coin() {
+    tone(988, 0.1, 0.12, 'square');
+    tone(1319, 0.25, 0.12, 'square', 0, 0.08);
+  },
+  pet() {
+    tone(520, 0.15, 0.14, 'sine', 700);
+    tone(700, 0.25, 0.12, 'sine', 880, 0.12);
+  },
+  chop() {
+    noise(0.12, 0.8, 900);
+    tone(200, 0.1, 0.2, 'square', 90);
+  },
+  stone() {
+    // cuốc chim bổ vào đá: tiếng keng ngắn và vụn đá
+    tone(1250, 0.09, 0.08, 'square', 820);
+    tone(1880, 0.14, 0.04, 'sine', 1500);
+    noise(0.1, 0.6, 3000);
+  },
+  crumble() {
+    // đá vỡ: tiếng rắc rồi đá vụn lăn lạo xạo
+    noise(0.18, 0.9, 1600);
+    tone(95, 0.35, 0.22, 'sine', 50);
+    [0.12, 0.25, 0.4, 0.58].forEach((t, i) => setTimeout(() => noise(0.07, 0.45 - i * 0.07, 2400 - i * 300), t * 1000));
+  },
+  creak() {
+    // thớ gỗ gãy: tiếng kẹt trầm kéo dài, vài tiếng răng rắc
+    tone(150, 0.9, 0.05, 'sawtooth', 95);
+    [0.1, 0.32, 0.55].forEach((t) => setTimeout(() => noise(0.06, 0.5, 1400), t * 1000));
+  },
+  thud() {
+    // thân cây chạm đất: tiếng ầm trầm và lá xào xạc
+    tone(75, 0.55, 0.32, 'sine', 38);
+    noise(0.45, 0.9, 220);
+    noise(0.7, 0.3, 2600);
+  },
+  no() {
+    tone(200, 0.12, 0.1, 'sine', 150);
+  },
+  jump() {
+    tone(300, 0.16, 0.1, 'sine', 620);
+  },
+  land() {
+    noise(0.08, 0.35, 380);
+  },
+  door() {
+    // cửa gỗ: tiếng kẹt trầm rồi tiếng cạch
+    tone(140, 0.28, 0.05, 'sawtooth', 210);
+    noise(0.05, 0.25, 900);
+  },
+  big() {
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 0.12, 'triangle', 0, i * 0.09));
+  },
+};
+export function audio() {
+  if (AC) {
+    AC.resume();
+    return;
+  }
+  try {
+    AC = new (window.AudioContext || webkitAudioContext)();
+    master = AC.createGain();
+    master.gain.value = 0.55;
+    master.connect(AC.destination);
+    echo = AC.createDelay(1);
+    echo.delayTime.value = 0.38;
+    const fb = AC.createGain();
+    fb.gain.value = 0.38;
+    echo.connect(fb);
+    fb.connect(echo);
+    fb.connect(master);
+  } catch {
+    AC = null;
+    return;
+  }
+  const sc = [0, 2, 4, 7, 9],
+    base = 220;
+  let pos = 5,
+    beat = 0;
+  const step = () => {
+    if (audioState.on && audioState.playing && !document.hidden) {
+      const f = (i) => base * 2 ** ((sc[((i % 5) + 5) % 5] + 12 * floor(i / 5)) / 12);
+      if (beat % 8 == 0) tone(f([0, 3, -2, 1][(beat / 8) % 4]) / 2, 2.6, 0.06, 'sine');
+      if (Math.random() < (beat % 2 ? 0.35 : 0.72)) {
+        pos = clamp(pos + floor(Math.random() * 5) - 2, 2, 11);
+        const n = f(pos);
+        tone(n, 1.5, 0.05);
+        if (Math.random() < 0.18) tone(f(pos + 1), 0.9, 0.035, 'triangle', 0, 0.1);
+      }
+    }
+    beat++;
+    setTimeout(step, 330);
+  };
+  step();
+}

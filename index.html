@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Baopaddy</title>
+    <meta
+      name="claude:search"
+      content="Game nông trại 3D thư giãn (cozy farming game) chơi ngay trên trình duyệt. Điều khiển chú capybara đội nón lá cuốc đất, gieo hạt, tưới cây, thu hoạch, cưỡi trâu, chặt cây, đập đá, chế tạo, câu cá, nấu ăn, dựng lều và khám phá một thung lũng rộng với chín vùng đất: đồng hoa, rừng phong đỏ, rừng thông, núi tuyết, rừng tre, hồ, đầm lầy, ruộng bậc thang và đồi cát. Có lông thú, nước phản chiếu, tán lá và ánh sáng chi tiết. Phong cảnh vùng cao với ruộng bậc thang, nhà sàn, bốn mùa và chu kỳ ngày đêm."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="c" tabindex="-1"></canvas>
+
+    <div id="hud" style="opacity: 0">
+      <div id="top">
+        <div id="info" class="pn">
+          <div id="clock">08:00</div>
+          <div id="day">Ngày 1, mùa thu</div>
+          <div id="coin"></div>
+        </div>
+        <button id="bMenu" class="pn" aria-expanded="false">Menu</button>
+        <div id="btns">
+          <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
+          ><button id="bSeason" class="pn">Đổi mùa</button><button id="bGfx" class="pn">Đồ họa</button
+          ><button id="bSound" class="pn" aria-pressed="true">Tắt tiếng</button><button id="bHelp" class="pn">Trợ giúp</button>
+        </div>
+      </div>
+      <div id="side"><canvas id="mini" title="Bấm để mở bản đồ (M)"></canvas><div id="where" class="pn"></div></div>
+      <div id="quest" class="pn"><small>Việc tiếp theo</small><span id="qt"></span></div>
+      <div id="toast"></div>
+      <div id="talk" class="pn" hidden></div>
+      <button id="buildTip" class="pn" hidden></button>
+      <div id="fx"></div>
+      <div id="touch">
+        <div id="stick"><i></i></div>
+        <button id="ren" hidden>Tên</button><button id="ride" hidden>Cưỡi</button><button id="jump">Nhảy</button><button id="act">Làm</button>
+      </div>
+      <div id="bot">
+        <div id="prompt"></div>
+        <div id="water" title="Nước trong bình"><i></i></div>
+        <div id="bar"></div>
+      </div>
+    </div>
+
+    <div id="title">
+      <h1>Baopaddy</h1>
+      <p>Một chú capy đội nón lá, một mảnh vườn nhỏ và cả thung lũng rộng đang chờ khám phá: rừng phong đỏ, núi tuyết, rừng tre, hồ gương và đồi cát.</p>
+      <div class="r">
+        <button class="big" id="bPlay" disabled>Đang dựng vườn…</button><button id="bNew" hidden>Chơi lại từ đầu</button>
+      </div>
+    </div>
+    <div id="fade"></div>
+    <div id="shop" class="dlg" hidden>
+      <div>
+        <h2>Sạp chợ phiên</h2>
+        <div id="shopL"></div>
+        <div class="end"><button class="big" id="bSell">Bán nông sản</button><button data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="help" class="dlg" hidden>
+      <div>
+        <h2>Cách chơi</h2>
+        <dl>
+          <dt>W A S D</dt>
+          <dd>Đi lại, giữ Shift để chạy. Trên điện thoại dùng cần xoay bên trái.</dd>
+          <dt>Kéo chuột</dt>
+          <dd>Xoay góc nhìn, lăn chuột để phóng to hoặc thu nhỏ.</dd>
+          <dt>Space</dt>
+          <dd>Nhảy. Nhảy qua được hàng rào, khúc gỗ, đá nhỏ.</dd>
+          <dt>E hoặc chuột</dt>
+          <dd>Làm việc đang gợi ý: cuốc, gieo, tưới, hái, vuốt ve, mua bán.</dd>
+          <dt>F</dt>
+          <dd>Việc thứ hai: cưỡi trâu, bế gà hay thỏ, nấu ăn bên lửa trại.</dd>
+          <dt>R</dt>
+          <dd>Đặt tên cho bạn thú đang đứng gần.</dd>
+          <dt>1 đến 9, Q, ]</dt>
+          <dd>Chọn dụng cụ, hạt giống.</dd>
+          <dt>Tab, B, J, M, V, C</dt>
+          <dd>Gùi đồ, xây dựng (trong nhà là bày nội thất), sổ tay, bản đồ, tủ đồ, chế tạo (đứng cạnh bàn chế tạo). Bấm lại phím để đóng.</dd>
+          <dt>Nguyên liệu</dt>
+          <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt. Mỗi vùng có loại riêng, xem trong Gùi (I).</dd>
+          <dt>Công thức</dt>
+          <dd>Món nấu, bánh nướng, quần áo, công trình đều có công thức. Học từ 8 người dân làng khi thân hơn (trò chuyện mỗi ngày, tặng món họ thích) hoặc mua ở sạp.</dd>
+          <dt>Xây dựng</dt>
+          <dd>Phím B: 6 kiểu nhà (nhà sàn tre, nhà gỗ, nhà đá, nhà chữ A, nhà nấm, nhà ngói đỏ), bàn chế tạo, chuồng gà, chuồng bò cừu, lò nướng, giếng, bù nhìn... R để xoay, rìu để dỡ.</dd>
+          <dt>Trong nhà</dt>
+          <dd>Đi lên bậc thang, tới gần là cửa tự mở, bước qua cửa để vào nhà. Ra ô cửa là ra ngoài. Ngủ trên giường trong nhà. Đóng nội thất ở bàn chế tạo (giường, bàn ghế, tủ, kệ sách, thảm, đèn, bếp...), vào nhà bấm B để bày. Trước một món đồ: E để dùng hoặc dời, F để cất.</dd>
+          <dt>Trang trại</dt>
+          <dd>Mua gà, bò, cừu ở sạp khi đã có chuồng. Mỗi ngày thu trứng, sữa, lông (phím F). Vuốt ve thì được gấp đôi.</dd>
+          <dt>Thú cưng</dt>
+          <dd>Nhận nuôi cún lạc gần nhà. Phím F khi đứng gần để chọn đi theo hay ở nhà trông vườn đuổi quạ.</dd>
+          <dt>Tủ đồ</dt>
+          <dd>Phím V: đổi loài (capy, mèo, cáo, gấu, thỏ, gấu trúc, chó, cừu), nón, áo, phụ kiện và màu vải.</dd>
+          <dt>Khám phá</dt>
+          <dd>Chín vùng đất quanh vườn, mỗi vùng có cây cỏ, thú và quà thiên nhiên riêng (lấp lánh). Tới vùng mới được thưởng xu.</dd>
+          <dt>Câu cá</dt>
+          <dd>Chọn cần câu, đứng sát mép nước, bấm E. Khi phao giật thì bấm E thật nhanh. Mỗi vùng nước có loại cá riêng.</dd>
+          <dt>Gỗ và đá</dt>
+          <dd>Rìu chặt cây, cuốc chim đập đá tảng. Cây mọc lại sau 3 ngày. Dùng gỗ đá để chế tạo lửa trại, lều, đèn.</dd>
+          <dt>Cắm trại</dt>
+          <dd>Dựng lều ở nơi xa để ngủ qua đêm, đốt lửa trại để ngồi sưởi và nấu ăn.</dd>
+          <dt>Trồng cây</dt>
+          <dd>Cuốc đất, gieo hạt rồi tưới. Cây chỉ lớn khi đất còn ướt. Hết nước thì ra ao múc. Cầm cuốc nhắm vào luống: E để lấp đất hoặc nhổ cây non (cây còn nhỏ thì lấy lại hạt).</dd>
+          <dt>Dọn vườn</dt>
+          <dd>Rìu dọn khúc gỗ và bụi cỏ, cuốc chim đập đá. Rìu cũng nhổ lại đồ đã đặt.</dd>
+        </dl>
+        <div class="end"><button class="big" data-x>Chơi tiếp</button></div>
+      </div>
+    </div>
+
+    <div id="map" class="dlg" hidden>
+      <div class="wide">
+        <h2>Bản đồ thung lũng</h2>
+        <canvas id="mapC"></canvas>
+        <div class="end">
+          <button id="mzOut" aria-label="Thu nhỏ">−</button><button id="mzIn" aria-label="Phóng to">+</button><button id="mzMe">Về chỗ mình</button>
+          <span class="mzhint">Lăn chuột hoặc chụm hai ngón để phóng, kéo để di chuyển</span>
+          <button data-x>Đóng (M)</button>
+        </div>
+      </div>
+    </div>
+    <div id="book" class="dlg" hidden>
+      <div class="wide">
+        <h2>Sổ tay khám phá</h2>
+        <div id="bookL"></div>
+        <div class="end"><button class="big" data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="craft" class="dlg" hidden>
+      <div>
+        <h2>Bàn chế tạo</h2>
+        <div id="craftL"></div>
+        <div class="end"><button data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="cook" class="dlg" hidden>
+      <div>
+        <h2 id="cookH">Bếp lửa trại</h2>
+        <div id="cookL"></div>
+        <div class="end"><button data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="build" class="dlg" hidden>
+      <div>
+        <h2>Xây dựng</h2>
+        <div id="buildL"></div>
+        <div class="end"><button data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="furn" class="dlg" hidden>
+      <div>
+        <h2>Nội thất</h2>
+        <div id="furnL"></div>
+        <div class="end"><button data-x>Đóng</button></div>
+      </div>
+    </div>
+    <div id="ward" class="dlg side" hidden>
+      <div>
+        <h2>Tủ đồ</h2>
+        <div id="wardL"></div>
+        <div class="end"><button class="big" data-x>Xong</button></div>
+      </div>
+    </div>
+    <div id="bag" class="dlg bagd" hidden>
+      <div class="bagbox">
+        <div class="bagwho"><div id="bagMe"></div></div>
+        <div class="bagR">
+          <h2>Gùi đồ</h2>
+          <div id="bagTabs" class="chips"></div>
+          <div id="bagGrid" class="slots"></div>
+          <div id="bagInfo"></div>
+          <h3>Thanh công cụ <small>(phím 1 đến 9)</small></h3>
+          <div id="bagBar" class="slots bar9"></div>
+          <div class="end"><button data-x>Đóng</button></div>
+        </div>
+      </div>
+    </div>
+    <div id="gift" class="dlg" hidden>
+      <div>
+        <h2 id="giftH">Tặng quà</h2>
+        <div id="giftL"></div>
+        <div class="end"><button data-x>Thôi</button></div>
+      </div>
+    </div>
+    <div id="name" class="dlg" hidden>
+      <div>
+        <h2 id="nameH">Đặt tên</h2>
+        <input id="nameI" maxlength="16" autocomplete="off" />
+        <div class="end"><button class="big" id="nameOk">Xong</button><button data-x>Thôi</button></div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
