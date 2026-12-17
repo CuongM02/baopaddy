@@ -61,7 +61,7 @@ import { room, furn, WALLH } from './home.js';
 import { chibi, quad, crow, building, ghostOf, SPECIES, LOOK0 } from './folk.js';
 import { U, PAL, vm, glow, litterMat, mk, setFur } from './materials.js';
 import { cropGeo, soilG, debris, pathG, lantern } from './crops.js';
-import { buffalo, hen, duck, rabbit, deer } from './characters.js';
+import { buffalo, hen, duck, rabbit, deer, RIDEY } from './characters.js';
 import { SFX, audio, audioState } from './sound.js';
 import { makePost, QUALITY } from './post.js';
 import {
@@ -115,6 +115,7 @@ import {
   solidSrc,
 } from './flora.js';
 import { cracker, stepShards, shardCount } from './rocks.js';
+import { makeCoop } from './mates.js';
 scene.add(flora);
 
 if (touch) document.body.classList.add('tc');
@@ -947,7 +948,7 @@ $('#bGfx').onclick = () => {
     localStorage.setItem('baopaddy-gfx', ql);
   } catch {}
 };
-const DLG = ['#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn'];
+const DLG = ['#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop'];
 const modal = () => DLG.some((d) => !$(d).hidden);
 
 /* ---------- nguyên liệu và công thức ---------- */
@@ -1933,6 +1934,7 @@ const marks = () => [
       const [i, j] = k.split(',');
       return [i * T, j * T, t.t == 'tent' ? '#fff3d9' : '#ff8a3c'];
     }),
+  ...coop.pins(), // bạn chơi cùng, màu áo của từng người
 ];
 let miniSpan = 120; // bản đồ nhỏ thấy bao nhiêu mét (lăn chuột để đổi)
 mini.addEventListener(
@@ -2971,8 +2973,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   // bấm lại phím vừa mở hộp thoại thì đóng nó
-  const shut = { Tab: '#bag', KeyI: '#bag', KeyB: inside ? '#furn' : '#build', KeyJ: '#book', KeyO: '#ward', KeyC: '#craft' }[e.code];
-  if (shut && !$(shut).hidden) {
+  const shut = { Tab: '#bag', KeyI: '#bag', KeyB: inside ? '#furn' : '#build', KeyJ: '#book', KeyO: '#ward', KeyC: '#craft', KeyP: '#coop' }[e.code];
+  if (shut && !$(shut).hidden && e.target.tagName != 'INPUT') {
     e.preventDefault();
     $(shut).hidden = true;
     return;
@@ -2996,6 +2998,7 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyB' || e.code == 'KeyX') buildKey();
   if (e.code == 'KeyO') ward();
   if (e.code == 'KeyV') toggleView();
+  if (e.code == 'KeyP') coop.open();
   if (e.code == 'KeyI' || e.code == 'Tab') {
     e.preventDefault();
     bag();
@@ -3896,8 +3899,8 @@ function step(dt) {
     bob.position.set(f.x, f.y + (f.ph == 'bite' ? -0.1 + sin(tt * 25) * 0.04 : sin(tt * 2.5) * 0.02), f.z);
   }
   if (me.ride) {
-    // lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m: nâng gốc lên 1,55 m để ngồi hẳn trên lưng
-    me.y += 1.55 + abs(sin(me.ph * 0.5)) * 0.06 * w;
+    // ngồi hẳn trên lưng trâu (RIDEY trong characters.js)
+    me.y += RIDEY + abs(sin(me.ph * 0.5)) * 0.06 * w;
     // chân dạng sang hai bên ôm lấy lưng trâu (không duỗi ra trước như ngồi ghế)
     for (const [l, q] of [
       [hr.lL, -1],
@@ -4317,6 +4320,7 @@ function step(dt) {
   cam.lookAt(cl);
   U.pd.value = playing && fpOn ? -1 : cam.position.distanceTo(hr.root.position); // âm: tắt khoét lá (materials CLEAR)
   sky.position.copy(cam.position);
+  coop.step(dt, tt);
 }
 let ql = touch ? 2 : 1,
   autoQ = true;
@@ -4380,6 +4384,26 @@ const loop = (t) => {
   step(dt);
   post.render();
 };
+/** Đến cạnh một bạn chơi cùng (nút "Đến chỗ bạn"). Không đi được khi đang ngồi, câu, bế thú, trong nhà. */
+function warpTo(x, z) {
+  if (!playing || inside || sleeping || me.sit || me.fish || held || me.act) return false;
+  if (build) endBuild();
+  me.ride = false;
+  const [nx, nz] = bump2(x + 1.2, z + 1.2, 0.34, false, true);
+  me.x = nx;
+  me.z = nz;
+  me.vx = me.vz = me.jy = me.jv = 0;
+  reveal(me.x, me.z);
+  camInit = false; // máy quay tới thẳng chỗ mới, không lướt qua nửa bản đồ
+  return true;
+}
+const coop = makeCoop({
+  scene,
+  cam,
+  st: () => ({ G, me, hero, sel, inside, held, playing }),
+  warp: warpTo,
+  toast: (s, n, ic) => toast(s, n, ic),
+});
 function setup(s) {
   const f = fresh(); // bộ mặc định riêng: Object.assign bên dưới sẽ ghi đè lên G, không đụng tới f
   G = Object.assign(fresh(), s || {});
@@ -4451,6 +4475,7 @@ function play() {
   save();
   bar.scrollLeft = 0;
   size();
+  coop.auto(); // mở bằng link mời ?phong=MÃ
 }
 const bar = $('#bar');
 $('#bPlay').onclick = play;
@@ -4459,7 +4484,10 @@ $('#bNew').onclick = () => {
   me.ry = 0.5;
   play();
 };
-addEventListener('pagehide', save);
+addEventListener('pagehide', () => {
+  save();
+  coop.leave(); // báo cả phòng là mình đã đi, khỏi đợi hết giờ
+});
 document.addEventListener('visibilitychange', () => document.hidden && save());
 function boot(d) {
   const s = (d && d.tiles ? d : null) || load();
@@ -4520,6 +4548,7 @@ window.baopaddy = window.vuon = {
   learn,
   known,
   rebuildHero,
+  coop,
   get build() {
     return build;
   },

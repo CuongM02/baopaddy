@@ -10,11 +10,13 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "peer": "^1.0.2",
     "prettier": "^3.10.3",
     "vite": "^5.4.21"
   },
   "dependencies": {
     "n8ao": "^1.8.0",
+    "peerjs": "^1.5.5",
     "postprocessing": "^6.35.3",
     "three": "^0.160.0"
   }
