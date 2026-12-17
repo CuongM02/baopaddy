@@ -10,6 +10,8 @@ Mục tiêu hình ảnh: chi tiết, ấm, gần các game cozy 3D trên PC, nh�
 - `npm run single`: gộp thành một file `dist/baopaddy.html`, mở thẳng hoặc đăng lên web đều chạy
 - `python3 scripts/test.py [cảnh...]`: chơi thử tự động, ảnh lưu ở `shots/`. Chạy `npm run single` trước. Cần `pip install playwright` và Google Chrome (tự tìm ở chỗ cài mặc định, không cần `playwright install`). Trên Windows chạy bằng `python` và đặt `PYTHONIOENCODING=utf-8` để in được tiếng Việt. Các cảnh: title play close buf wide pond fire spring folk ward inside houses bighouses village village2 village3 chop fall rock shatter winter phone
 
+- Đăng web: repo GitHub `CuongM02/baopaddy` (công khai). Đẩy lên nhánh `main` thì GitHub Actions (`.github/workflows/pages.yml`) tự `npm run build` và đăng `dist/web` lên https://cuongm02.github.io/baopaddy/ sau khoảng một phút. Vì vậy chỉ đẩy khi test đã qua. Git trong repo này ký tên bằng địa chỉ no-reply của GitHub, đừng đổi sang email thật. `_ref`, `dist`, `shots` không đưa lên.
+
 Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && python3 scripts/test.py`, đọc kết quả ("SAI" hoặc "LỖI" là hỏng) và MỞ ảnh ra xem.
 
 ## Bản đồ code
