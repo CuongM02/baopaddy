@@ -4,9 +4,9 @@
 import { $, PI, sin, cos, abs, min, hypot, lerp, sm, V } from './kit.js';
 import { ITEMS, WEAR, FABRIC, IC } from './data.js';
 import { chibi, SPECIES, LOOK0 } from './folk.js';
-import { buffalo } from './characters.js';
+import { buffalo, RIDEY } from './characters.js';
 import { biomeAt, BIOMES, villageNear } from './terrain.js';
-import { makeNet, cleanCode, cleanN, MAXP } from './net.js';
+import { makeNet, cleanCode, cleanN, MAXP, localPeer } from './net.js';
 
 // Cờ dáng trong tin 's'
 export const F = { ride: 1, sit: 2, swim: 4, air: 8, rise: 16, act: 32, pet: 64, fish: 128, held: 256, in: 512 };
@@ -14,6 +14,7 @@ const DELAY = 130, // ms vẽ trễ so với tin mới nhất
   SEND = 100, // ms giữa hai lần gửi vị trí
   FAR = 160, // xa hơn thì không vẽ
   TAGFAR = 75, // bảng tên mờ dần rồi tắt ở khoảng cách này
+  TAGY = 1.62, // bảng tên ngay trên chóp nón
   NAMEKEY = 'baopaddy-name';
 const r2 = (v) => Math.round(v * 100) / 100;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -22,12 +23,14 @@ const wrapA = (d) => {
   return (d < 0 ? d + 2 * PI : d) - PI;
 };
 
-/** Bộ đồ nhận từ máy khác: chỉ giữ giá trị có thật trong game, còn lại lấy mặc định. */
+/** Bộ đồ nhận từ máy khác: chỉ giữ giá trị có thật trong game, còn lại lấy mặc định.
+ * Dùng Object.hasOwn: 'constructor' hay '__proto__' cũng "có" trong mọi object và làm hỏng chibi(). */
+const own = Object.hasOwn || ((o, k) => Object.prototype.hasOwnProperty.call(o, k));
 export function cleanLook(l) {
   const o = { ...LOOK0 };
   if (!l) return o;
-  if (SPECIES[l.sp]) o.sp = l.sp;
-  for (const p of ['hat', 'top', 'acc']) if (WEAR[l[p]] && WEAR[l[p]].part == p) o[p] = l[p];
+  if (own(SPECIES, l.sp)) o.sp = l.sp;
+  for (const p of ['hat', 'top', 'acc']) if (own(WEAR, l[p]) && WEAR[l[p]].part == p) o[p] = l[p];
   for (const c of ['c1', 'c2', 'c3']) {
     const v = +l[c];
     if (Number.isInteger(v) && v >= 0 && v < FABRIC.length) o[c] = v;
@@ -176,8 +179,9 @@ export function makeCoop(o) {
     }
     if (f & F.fish) a.aR.rotation.x = -0.9;
     if (f & F.ride) {
-      a.lL.rotation.set(-1.2, 0, -0.75);
-      a.lR.rotation.set(-1.2, 0, 0.75);
+      // chân dạng sang hai bên ôm lưng trâu
+      a.lL.rotation.set(-0.35, 0, -1.2);
+      a.lR.rotation.set(-0.35, 0, 1.2);
       a.aL.rotation.set(-0.7, 0, 0);
       a.aR.rotation.set(-0.7, 0, 0);
     }
@@ -201,14 +205,14 @@ export function makeCoop(o) {
       m.bph += dt * s.v * 2.6;
       const b = m.buf;
       b.root.visible = true;
-      b.root.position.set(s.x, s.y - 0.97 + abs(sin(m.bph)) * 0.03, s.z);
+      b.root.position.set(s.x, s.y - RIDEY - 0.02 + abs(sin(m.bph)) * 0.03, s.z);
       b.root.rotation.y = s.r;
       b.legs.forEach((l, i) => (l.rotation.x = sin(m.bph + (i == 0 || i == 3 ? 0 : PI)) * 0.5 * min(1, s.v)));
     } else if (m.buf) m.buf.root.visible = false;
   }
   const tv = V();
   function tagAt(m, s) {
-    tv.set(s.x, s.y + 2.05, s.z);
+    tv.set(s.x, s.y + TAGY, s.z);
     const d = tv.distanceTo(cam.position);
     tv.project(cam);
     const off = tv.z > 1 || d > TAGFAR || abs(tv.x) > 1.1 || abs(tv.y) > 1.1;
@@ -320,8 +324,8 @@ export function makeCoop(o) {
     }
   }
   const link = () => {
-    const pq = new URLSearchParams(location.search).get('peer');
-    return location.href.split(/[?#]/)[0] + '?phong=' + net.code + (pq ? '&peer=' + pq : '');
+    const lp = localPeer(); // chỉ khi thử trên máy (scripts/coop.py)
+    return location.href.split(/[?#]/)[0] + '?phong=' + net.code + (lp ? '&peer=' + lp.host + ':' + lp.port : '');
   };
   function ui() {
     const on = net.on;

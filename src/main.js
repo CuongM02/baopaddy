@@ -61,7 +61,7 @@ import { room, furn, WALLH } from './home.js';
 import { chibi, quad, crow, building, ghostOf, SPECIES, LOOK0 } from './folk.js';
 import { U, PAL, vm, glow, litterMat, mk, setFur } from './materials.js';
 import { cropGeo, soilG, debris, pathG, lantern } from './crops.js';
-import { buffalo, hen, duck, rabbit, deer } from './characters.js';
+import { buffalo, hen, duck, rabbit, deer, RIDEY } from './characters.js';
 import { SFX, audio, audioState } from './sound.js';
 import { makePost, QUALITY } from './post.js';
 import {
@@ -3895,8 +3895,8 @@ function step(dt) {
     bob.position.set(f.x, f.y + (f.ph == 'bite' ? -0.1 + sin(tt * 25) * 0.04 : sin(tt * 2.5) * 0.02), f.z);
   }
   if (me.ride) {
-    // lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m: nâng gốc lên 1,55 m để ngồi hẳn trên lưng
-    me.y += 1.55 + abs(sin(me.ph * 0.5)) * 0.06 * w;
+    // ngồi hẳn trên lưng trâu (RIDEY trong characters.js)
+    me.y += RIDEY + abs(sin(me.ph * 0.5)) * 0.06 * w;
     // chân dạng sang hai bên ôm lấy lưng trâu (không duỗi ra trước như ngồi ghế)
     for (const [l, q] of [
       [hr.lL, -1],

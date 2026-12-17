@@ -474,6 +474,9 @@ export function toolSet(hold) {
   }
 }
 
+// Lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m: người cưỡi đặt gốc cao hơn trâu 1,55 m.
+// Dùng chung cho capy của mình (main.js) và capy của bạn chơi cùng (mates.js).
+export const RIDEY = 1.55;
 export function buffalo() {
   const B = '#776d6c',
     D = '#5a5152',

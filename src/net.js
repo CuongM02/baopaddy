@@ -28,12 +28,15 @@ export const cleanCode = (s) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 5);
 
-// ?peer=127.0.0.1:9000 để dùng máy chủ PeerJS chạy trên máy (scripts/coop.py)
+// ?peer=127.0.0.1:9000 để dùng máy chủ PeerJS chạy trên máy (scripts/coop.py).
+// Chỉ nhận máy của chính mình: link mời lạ không được dắt người chơi sang máy chủ ghép phòng của người khác.
+export function localPeer() {
+  const m = /^(127\.0\.0\.1|localhost):(\d{2,5})$/.exec(new URLSearchParams(location.search).get('peer') || '');
+  return m ? { host: m[1], port: +m[2] } : null;
+}
 function server() {
-  const q = new URLSearchParams(location.search).get('peer');
-  if (!q) return {};
-  const [host, port] = q.split(':');
-  return { host, port: +port || 9000, path: '/', secure: false };
+  const l = localPeer();
+  return l ? { ...l, path: '/', secure: false } : {};
 }
 
 // Chỉ chép những trường biết trước: tin từ máy khác có thể là bất cứ gì
