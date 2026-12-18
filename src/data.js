@@ -14,6 +14,17 @@ export const CR = {
     '<path d="M20 5q12 12 10 21a10 9 0 0 1-20 0Q8 17 20 5z" fill="#ffe3c2"/><path d="M28 18q4 14-8 17 9-5 8-17z" fill="#e8bd8f"/>',
 };
 export const IC = {
+  // mảnh nhà tự ghép
+  g_mong: sv('<path d="M4 18 20 11l16 7-16 8z" fill="#d6a060"/><path d="M4 18v6l16 8v-6zM36 18v6l-16 8v-6z" fill="#8a5530"/><path d="M12 14.5l16 8M20 11l16 7M9 20.5l16-8" stroke="#a5683a" stroke-width="1.2" fill="none"/>'),
+  g_cot: sv('<path d="M15 5h10v4H15zM14 32h12v4H14z" fill="#9a958c"/><path d="M16 9h8v23h-8z" fill="#b5763f"/><path d="M18.5 9v23M21.5 9v23" stroke="#8a5530" stroke-width="1"/>'),
+  g_tuong: sv('<path d="M5 7h30v26H5z" fill="#c98b50"/><path d="M5 13.5h30M5 20h30M5 26.5h30" stroke="#8a5530" stroke-width="1.6"/><path d="M4 5h32v4H4zM4 5h4v29H4zM32 5h4v29h-4z" fill="#7c4a28"/>'),
+  g_cuaso: sv('<path d="M5 7h30v26H5z" fill="#c98b50"/><path d="M5 13.5h30M5 20h30M5 26.5h30" stroke="#8a5530" stroke-width="1.6"/><path d="M4 5h32v4H4zM4 5h4v29H4zM32 5h4v29h-4z" fill="#7c4a28"/><path d="M13 13h14v13H13z" fill="#bfe3ee"/><path d="M12 12h16v15H12zm2.5 2.5v10h11v-10z" fill="#5e3820"/><path d="M20 13v13M13 19.5h14" stroke="#5e3820" stroke-width="1.6"/>'),
+  g_cua: sv('<path d="M5 7h30v26H5z" fill="#c98b50"/><path d="M5 13.5h30M5 20h30M5 26.5h30" stroke="#8a5530" stroke-width="1.6"/><path d="M4 5h32v4H4zM4 5h4v29H4zM32 5h4v29h-4z" fill="#7c4a28"/><path d="M12.5 11h15v23h-15z" fill="#5e3820"/><path d="M14.5 13h11v21h-11z" fill="#a5683a"/><circle cx="23" cy="24" r="1.4" fill="#ffd36a"/>'),
+  g_san: sv('<path d="M3 17 20 10l17 7-17 8z" fill="#d6a060"/><path d="M3 17v3l17 8v-3zM37 17v3l-17 8v-3z" fill="#8a5530"/><path d="M8.7 14.7l17 8M14.3 12.3l17 8" stroke="#a5683a" stroke-width="1.2"/><path d="M8 23v9M20 28v8M32 23v9" stroke="#7c4a28" stroke-width="2.5"/>'),
+  g_thang: sv('<path d="M6 34v-7h7v-6h7v-6h7V9h7v25z" fill="#c98b50"/><path d="M5 25.5h8v2.5H5zM12 19.5h8V22h-8zM19 13.5h8V16h-8zM26 7.5h9V10h-9z" fill="#7c4a28"/>'),
+  g_mai: sv('<path d="M3 27 20 8l17 19z" fill="#c4563c"/><path d="M8 21.5h24M12.5 16.5h15M16.5 12h7" stroke="#8f3a28" stroke-width="1.6"/><path d="M2 26h36v4H2z" fill="#7c4a28"/>'),
+  g_lancan: sv('<path d="M4 12h32v4H4zM4 28h32v3H4z" fill="#8a5530"/><path d="M6 10h4v24H6zM30 10h4v24h-4z" fill="#7c4a28"/><path d="M14 16v12M20 16v12M26 16v12" stroke="#c98b50" stroke-width="2.6"/>'),
+  g_do: sv('<path d="M10 31 24 14l3.5 3L13.5 34z" fill="#8a5530"/><path d="M18 8l14 11-3.5 4.5L14.5 12.5z" fill="#8f8b86"/><path d="M6 8l6 6M12 8l-6 6" stroke="#f4662f" stroke-width="3" stroke-linecap="round"/>'),
   ...Object.fromEntries(Object.entries(CR).map(([k, v]) => [k, sv(v)])),
   hoe: sv(
     han +
@@ -220,6 +231,9 @@ export const QUEST = [
   ['seen', 9, 'Đặt chân tới cả 9 vùng đất'],
   ['enter', 1, 'Vào trong nhà: đi lên bậc thang rồi bước qua cửa'],
   ['furn', 1, 'Bày một món nội thất trong nhà (phím B khi ở trong nhà)'],
+  ['mong', 4, 'Tự ghép nhà: đặt 4 ô móng (phím B, chọn Ghép nhà)'],
+  ['tuong', 6, 'Tự ghép nhà: dựng 6 mảnh tường, cửa'],
+  ['mai', 4, 'Tự ghép nhà: lợp 4 ô mái'],
 ];
 // Quà thiên nhiên: tên, giá bán, vùng mọc (chỉ số trong BIOMES của terrain.js)
 export const FORAGE = {
@@ -351,6 +365,38 @@ export const BUILD = {
   nha2tang: { n: 'Nhà hai tầng', w: 5, d: 4, need: { go: 80, da: 40, set: 30, quang: 8 }, learn: 600, house: 1, big: 1, info: 'Tầng đá, tầng gỗ, ban công trước' },
   nhaba: { n: 'Nhà ba gian mái cong', w: 6, d: 5, need: { go: 100, da: 60, set: 40, nhua: 10 }, learn: 'v_bach', house: 1, big: 1, info: 'Nhà lớn nhất: hiên cột, mái ngói đầu đao cong' },
 };
+/*
+ * Nhà tự ghép từng mảnh (frame.js lo ghép, pieces.js lo mô hình). Mỗi mảnh một phím số khi đang ghép.
+ * e: 'o' chiếm cả ô, 'canh' nằm trên cạnh ô, 'goc' ở góc ô. need theo vật liệu: lấy từ G.res.
+ */
+export const PIECES = {
+  mong: { n: 'Móng', e: 'o' },
+  cot: { n: 'Cột', e: 'goc' },
+  tuong: { n: 'Tường', e: 'canh' },
+  cuaso: { n: 'Tường cửa sổ', e: 'canh' },
+  cua: { n: 'Cửa chính', e: 'canh' },
+  san: { n: 'Sàn tầng', e: 'o' },
+  thang: { n: 'Cầu thang', e: 'o', rot: 4 },
+  mai: { n: 'Mái', e: 'o', rot: 3 },
+  lancan: { n: 'Lan can', e: 'canh' },
+};
+export const PMATS = {
+  go: {
+    n: 'gỗ',
+    need: { mong: { go: 2, da: 1 }, cot: { go: 1 }, tuong: { go: 2 }, cuaso: { go: 2 }, cua: { go: 3 }, san: { go: 2 }, thang: { go: 3 }, mai: { go: 2 }, lancan: { go: 1 } },
+  },
+  da: {
+    n: 'đá',
+    roof: 'ngói đỏ',
+    need: { mong: { da: 3 }, cot: { da: 2 }, tuong: { da: 3 }, cuaso: { da: 3 }, cua: { da: 3, go: 1 }, san: { da: 1, go: 2 }, thang: { da: 4 }, mai: { set: 2, go: 1 }, lancan: { da: 1 } },
+  },
+  tre: {
+    n: 'tre',
+    roof: 'tranh',
+    need: { mong: { tre: 2, da: 1 }, cot: { tre: 1 }, tuong: { tre: 2 }, cuaso: { tre: 2 }, cua: { tre: 3 }, san: { tre: 2 }, thang: { tre: 3 }, mai: { soi: 2, tre: 1 }, lancan: { tre: 1 } },
+  },
+};
+export const ROOFR = ['bốn phía', 'hai mái, nóc ngang', 'hai mái, nóc dọc']; // kiểu mái theo r
 /**
  * Nội thất đặt trong nhà. w, d: cỡ chân đế (mét). flat: thảm, đi lên được.
  * use: việc làm khi bấm E: 'sleep' ngủ, 'ward' tủ đồ, 'cook' nấu ăn, 'sit' ngồi.

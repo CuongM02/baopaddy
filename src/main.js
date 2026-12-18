@@ -47,6 +47,9 @@ import {
   RNAME,
   MATS,
   BUILD,
+  PIECES,
+  PMATS,
+  ROOFR,
   WEAR,
   WEAR0,
   FABRIC,
@@ -114,6 +117,8 @@ import {
 } from './flora.js';
 import { cracker, stepShards, shardCount } from './rocks.js';
 import { makeCoop } from './mates.js';
+import { frames, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW } from './frame.js';
+setFurn(FURN);
 scene.add(flora);
 
 if (touch) document.body.classList.add('tc');
@@ -150,6 +155,8 @@ const fresh = () => ({
   furn: {}, // nội thất đã đóng, chưa đặt: mã -> số lượng
   rooms: {}, // đồ đặt trong từng nhà: 'home' hoặc ô gốc của nhà -> [{ k, x, z, r }]
   bench: 0, // đã tặng bàn chế tạo đầu game chưa
+  st: [], // nhà tự ghép từng mảnh (cách ghi: đầu tệp frame.js)
+  py: null, // độ cao bàn chân lúc lưu (đang đứng trên tầng mấy của nhà tự ghép)
   nid: 1,
   cut: {}, // id cây/đá đã lấy -> ngày lấy
   idv: 3, // kiểu id cây (3: theo ô lưới trên bản đồ 720 m)
@@ -175,6 +182,7 @@ const load = () => {
 const save = () => {
   if (!playing) return;
   G.p = inside ? (inside.key == 'home' ? [HOUSE[0], HOUSE[1] + 6] : penFront(inside.key)) : [me.x, me.z];
+  G.py = !inside && me.on ? +me.base.toFixed(2) : null;
   G.vis = vis.join('');
   try {
     localStorage.setItem(KEY, JSON.stringify(G));
@@ -423,7 +431,7 @@ const free = (k) => {
     x = i * T,
     z = j * T,
     h = H(x, z);
-  if (max(abs(x), abs(z)) > EDGE - 6 || h < WL + 0.3) return false;
+  if (max(abs(x), abs(z)) > EDGE - 6 || h < WL + 0.3 || covers(x, z, 0.5)) return false;
   for (const [a, b] of [
     [0.6, 0.6],
     [-0.6, 0.6],
@@ -477,7 +485,8 @@ function rebuildHero() {
   scene.add(hero.root);
   pick(sel < 0 ? null : sel);
 }
-const me = { up: false, fy: 0, x: 0, z: 5, y: 0, ry: PI, vx: 0, vz: 0, ph: 0, act: null, ride: false, sit: null, swim: false, fish: null, jy: 0, jv: 0, land: 0 };
+// up: đang trên bậc thang, hiên nhà sàn. base: độ cao chỗ chân đứng; on: đang đứng trên nhà tự ghép
+const me = { up: false, fy: 0, base: 0, on: false, x: 0, z: 5, y: 0, ry: PI, vx: 0, vz: 0, ph: 0, act: null, ride: false, sit: null, swim: false, fish: null, jy: 0, jv: 0, land: 0 };
 const hashS = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const mkA = (o) => {
   Object.assign(o, { w: rr(1, 4), tx: o.x, tz: o.z, ph: 0, happy: 0, flee: 0, ry: o.ry ?? rr(0, 6), tr: o.tr || TRAITS[hashS(o.id) % TRAITS.length] });
@@ -1193,8 +1202,21 @@ const fpOf = (k, r) => {
 };
 const bCost = (k) => (G.seed[k] > 0 ? {} : BUILD[k].need);
 function buildMenu() {
+  const kho = Object.entries(G.furn).filter((e) => e[1] > 0);
   $('#buildL').innerHTML =
-    '<p class="lead">Chọn công trình rồi đi tới chỗ muốn đặt. E hoặc bấm chuột để xây, R để xoay, Esc để thôi. Dùng rìu để dỡ (được trả lại nguyên liệu).</p>' +
+    `<h3>Ghép nhà từng mảnh</h3><p class="lead">Đặt móng trước, rồi dựng cột, tường, cửa, cầu thang, sàn tầng, mái. Các mảnh tự hít khớp vào nhau. Chọn vật liệu để bắt đầu:</p><div class="chips ghep">${Object.entries(PMATS)
+      .map(([m, o]) => `<button data-g="${m}">${IC[m]}Nhà ${o.n}</button>`)
+      .join('')}</div>` +
+    (me.on
+      ? `<h3>Bày nội thất trong nhà</h3>${
+          kho.length
+            ? kho.map(([k, n]) => `<div class="row">${IC[k]}<div>${FURN[k].n} <em>×${n}</em></div><button data-f="${k}">Đặt</button></div>`).join('')
+            : '<p class="lead">Chưa có món nào trong kho. Đóng nội thất ở bàn chế tạo (cạnh nhà sàn).</p>'
+        }`
+      : '') +
+    '<h3>Công trình dựng sẵn</h3><p class="lead">Chọn công trình rồi đi tới chỗ muốn đặt. ' +
+    (touch ? 'Bấm Làm để xây, Xoay để xoay, bấm dòng nhắc phía trên để thôi' : 'E hoặc bấm chuột để xây, R để xoay, Esc để thôi') +
+    '. Dùng rìu để dỡ (được trả lại nguyên liệu).</p>' +
     Object.entries(BUILD)
       .map(([k, b]) => {
         if (!known(k)) return `<div class="row lock">${IC.book}<div>???<small>${learnHint(k)}</small></div><button disabled>Chưa biết</button></div>`;
@@ -1205,13 +1227,16 @@ function buildMenu() {
   $('#build').hidden = false;
 }
 $('#buildL').onclick = (e) => {
-  const b = e.target.closest('[data-k]');
+  const b = e.target.closest('[data-k],[data-g],[data-f]');
   if (!b) return;
   $('#build').hidden = true;
-  startBuild(b.dataset.k);
+  if (b.dataset.g) startGhep(b.dataset.g);
+  else if (b.dataset.f) startItem(b.dataset.f);
+  else startBuild(b.dataset.k);
 };
 function startBuild(k) {
   stopFish();
+  if (ghep) endBuild();
   build = { k, r: build && build.k == k ? build.r : 0 };
   if (ghost) scene.remove(ghost);
   ghost = building(k);
@@ -1219,14 +1244,316 @@ function startBuild(k) {
   ghostOf(ghost, ghostOK);
   scene.add(ghost);
   $('#buildTip').hidden = false;
-  $('#buildTip').innerHTML = `Đang xây <b>${BUILD[k].n}</b>: E đặt, R xoay, Esc thôi`;
+  $('#buildTip').innerHTML = `Đang xây <b>${BUILD[k].n}</b>: ${touch ? 'bấm Làm để đặt, bấm vào đây để thôi' : 'E đặt, R xoay, Esc thôi'}`;
 }
 function endBuild() {
+  if (ghep) endGhep();
   build = null;
   if (ghost) scene.remove(ghost);
   ghost = null;
   $('#buildTip').hidden = true;
   lastCtx = '';
+}
+/* ---------- tự ghép nhà từng mảnh (luật ghép ở frame.js, mô hình ở pieces.js) ---------- */
+let ghep = null, // { k: mảnh đang cầm ('do' là dỡ), m: vật liệu, a: góc của nhà mới, thang, mai: số lần xoay, g, id: hình xem trước }
+  aim = null, // con trỏ trên màn hình [-1..1, -1..1]; null thì ngắm trước mặt nhân vật
+  under = null, // đang đứng dưới mái nhà tự ghép
+  aimC = null, // chỗ ngắm đã tính trong khung hình này
+  slotC = null; // danh sách chỗ ghép, tính lại vài lần mỗi giây
+const PK = [...Object.keys(PIECES), 'do'], // phím 1..9, 0
+  REACH = 9, // với tới bao xa (mét)
+  gOK = ghostOK.clone(),
+  gBad = ghostBad.clone();
+for (const m of [gOK, gBad]) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const needOf = (k, m) => PMATS[m].need[k];
+const pieceName = (k, m) => (k == 'mai' ? 'mái ' + (PMATS[m].roof || 'ván gỗ') : `${PIECES[k].n.toLowerCase()} ${PMATS[m].n}`);
+const feet = () => ({ x: me.x, z: me.z, y: me.base, ry: me.ry });
+function startGhep(m = 'go', k = 'mong') {
+  if (!playing || inside) return;
+  stopFish();
+  hideGhost();
+  if (build) endBuild();
+  if (furnish) endFurn();
+  ghep = { k, m, a: ghep ? ghep.a : 0, thang: 0, mai: 0, g: null, id: '' };
+  $('#bot').classList.add('ghep');
+  pbar();
+}
+function endGhep() {
+  hideGhost();
+  ghep = aimC = slotC = null;
+  $('#bot').classList.remove('ghep');
+  $('#buildTip').hidden = true;
+  lastCtx = '';
+}
+function hideGhost() {
+  if (!ghep || !ghep.g) return;
+  scene.remove(ghep.g);
+  ghep.g.traverse((o) => o.userData.own && o.userData.own.dispose());
+  ghep.g = null;
+  ghep.id = '';
+}
+/** Thanh chọn mảnh, vật liệu và dòng nhắc phía trên. */
+function pbar() {
+  const { k, m } = ghep;
+  $('#pbar').innerHTML =
+    `<div class="pm">${Object.entries(PMATS)
+      .map(([q, o]) => `<button data-m="${q}" class="${q == m ? 'on' : ''}">${IC[q]}${o.n[0].toUpperCase() + o.n.slice(1)} <i>${G.res[q]}</i></button>`)
+      .join('')}</div><div class="pk">${PK.map((q, i) => `<button data-p="${q}" class="${q == k ? 'on' : ''} ${q != 'do' && !enough(needOf(q, m)) ? 'zero' : ''}" title="${q == 'do' ? 'Dỡ' : PIECES[q].n}">${IC['g_' + q]}<s>${(i + 1) % 10}</s><em>${q == 'do' ? 'Dỡ' : (touch && { cua: 'Cửa', san: 'Sàn', thang: 'Thang' }[q]) || PIECES[q].n.replace('Tường cửa', 'Cửa')}</em></button>`).join('')}</div>`;
+  const on = $('#pbar .pk .on');
+  if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const nm = k == 'do' ? 'Dỡ mảnh nhà' : pieceName(k, m)[0].toUpperCase() + pieceName(k, m).slice(1);
+  $('#buildTip').hidden = false;
+  $('#buildTip').innerHTML =
+    `<b>${nm}</b>${k == 'mai' ? ', ' + ROOFR[ghep.mai] : ''}${k == 'do' ? ': trả lại đủ nguyên liệu' : ': ' + needTxt(needOf(k, m))}` +
+    `<small>${touch ? 'Chạm vào chỗ muốn đặt rồi bấm Làm. Bấm vào đây để thôi' : `Trỏ chuột vào chỗ muốn ${k == 'do' ? 'dỡ' : 'đặt'}, bấm chuột hoặc E${k == 'mong' || k == 'thang' || k == 'mai' ? ' · R xoay' : ''} · Q đổi vật liệu · Esc thôi`}</small>`;
+  aimC = slotC = null;
+  lastCtx = '';
+}
+$('#pbar').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b || !ghep) return;
+  if (b.dataset.m) ghep.m = b.dataset.m;
+  else ghep.k = b.dataset.p;
+  pbar();
+};
+/** Phím trong lúc ghép nhà. Trả về true nếu đã dùng phím đó. */
+function ghepKey(c) {
+  const d = /^Digit(\d)$/.exec(c);
+  if (d) ghep.k = PK[(+d[1] + 9) % 10];
+  else if (c == 'KeyQ') {
+    const L = Object.keys(PMATS);
+    ghep.m = L[(L.indexOf(ghep.m) + 1) % L.length];
+  } else return false;
+  pbar();
+  return true;
+}
+function rotG() {
+  if (ghep.k == 'thang') ghep.thang = (ghep.thang + 1) % 4;
+  else if (ghep.k == 'mai') ghep.mai = (ghep.mai + 1) % 3;
+  else ghep.a = (ghep.a + PI / 12) % (PI * 2);
+  pbar();
+}
+/** Điểm trên mặt đất mà con trỏ chỉ vào, không xa người chơi quá REACH. */
+function groundAim(p) {
+  cam.updateMatrixWorld();
+  const o = cam.position,
+    d = pv.set(p[0], p[1], 0.5).unproject(cam).sub(o).normalize();
+  let x = o.x,
+    z = o.z;
+  for (let t = 0.5; t < 45; t += 0.3) {
+    x = o.x + d.x * t;
+    z = o.z + d.z * t;
+    if (o.y + d.y * t < max(H(x, z), WL)) break;
+  }
+  const l = hypot(x - me.x, z - me.z),
+    q = REACH - 2;
+  return l > q ? [me.x + ((x - me.x) / l) * q, me.z + ((z - me.z) / l) * q] : [x, z];
+}
+/** Chỗ ghép (hoặc mảnh để dỡ) đang được ngắm: { F, k, r, ok, why, p... } hoặc null. */
+function aimSpot() {
+  if (aimC && aimC.t == tt) return aimC.s;
+  const { k, m } = ghep,
+    cur = fpOn ? [0, 0] : aim,
+    fx = sin(me.ry),
+    fz = cos(me.ry),
+    near_ = frames.filter((F) => hypot(me.x - F.d.x, me.z - F.d.z) < F.rad + REACH);
+  if (!slotC || tt - slotC.t > 0.4) slotC = { t: tt, L: near_.flatMap((F) => (k == 'do' ? pieceParts(F) : pieceSlots(F, k, m, ghep[k] || 0))) };
+  cam.updateMatrixWorld();
+  // không có chuột: ngắm điểm trước mặt, sàn và mái thì ngắm cao hơn
+  const px = me.x + fx * 1.9,
+    py = me.base + (k == 'san' || k == 'mai' ? WH : k == 'mong' ? 0 : 1.2),
+    pz = me.z + fz * 1.9;
+  let best = null,
+    bd = 1e9;
+  for (const s of slotC.L) {
+    const [x, y, z] = s.p,
+      l = hypot(x - me.x, z - me.z);
+    if (l > REACH || abs(y - me.base) > 8) continue;
+    let d = ((s.pen || 0) + (s.old ? 0.05 : 0) + (s.ok === false ? 0.05 : 0)) * (cur ? 1 : 6);
+    if (cur) {
+      pv.set(x, y, z).project(cam);
+      if (pv.z > 1) continue;
+      d += hypot((pv.x - cur[0]) * cam.aspect, pv.y - cur[1]) + l * 0.004;
+    } else d += hypot(x - px, (y - py) * 0.7, z - pz);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  if (k == 'mong') {
+    // trỏ ra xa nhà đang có thì đặt móng của một nhà mới
+    const [x, z] = cur ? groundAim(cur) : [me.x + fx * 2.6, me.z + fz * 2.6];
+    if (!best || (hypot(best.p[0] - x, best.p[2] - z) > 2.3 && !covers(x, z, 1.5))) best = freshSpot(x, z, ghep.a);
+  }
+  if (best && k != 'do') {
+    best = { ...best };
+    const need = { ...needOf(k, m) };
+    for (const b of [best.old, best.drop && best.F.d.p[best.drop]]) if (b) for (const [q, n] of Object.entries(needOf(b[0], b[1]))) if (need[q]) need[q] = max(0, need[q] - n);
+    if (best.ok && best.F && Object.keys(best.F.d.p).length >= PMAX) Object.assign(best, { ok: false, why: 'Nhà này to hết cỡ rồi' });
+    if (best.ok && !enough(need)) {
+      const [q, n] = Object.entries(need).find(([a, b]) => have(a) < b);
+      Object.assign(best, { ok: false, why: `Thiếu ${n - have(q)} ${nameOf(q)}` });
+    }
+  }
+  aimC = { t: tt, s: best };
+  return best;
+}
+function ctxGhep() {
+  const s = aimSpot(),
+    { k, m } = ghep,
+    alt = k == 'mong' || k == 'thang' || k == 'mai' ? { n: 'Xoay', f: rotG } : null;
+  if (k == 'do') {
+    if (!s) return { n: 'Trỏ vào mảnh nhà muốn dỡ', f: SFX.no };
+    const [q, w] = s.F.d.p[s.k],
+      n = losing(s.F, s.k).length - 1;
+    return { n: 'Dỡ ' + pieceName(q, w) + (n ? ` (${n} mảnh tựa vào nó cũng rơi)` : ''), f: putPiece };
+  }
+  if (!s) return { n: { mong: 'Trỏ xuống đất để đặt móng', san: 'Cần tường hoặc cột để đỡ sàn', mai: 'Cần tường hoặc cột để đỡ mái' }[k] || (frames.length ? 'Lại gần nền nhà để ghép' : 'Đặt móng trước đã (phím 1)'), f: SFX.no, alt };
+  return { n: s.ok ? (s.old ? 'Thay bằng ' : 'Đặt ') + pieceName(k, m) : s.why, f: putPiece, alt };
+}
+const giveBack = (L) => {
+  for (const [k, m] of L) for (const [q, n] of Object.entries(needOf(k, m))) G.res[q] += n;
+};
+function putPiece() {
+  const s = aimSpot(),
+    { k, m } = ghep;
+  if (!s || s.ok === false) return SFX.no();
+  const [x, y, z] = s.p;
+  if (k == 'do') {
+    const { back, furn: fu } = detach(s.F, s.k, G.st);
+    giveBack(back);
+    for (const f of fu) G.furn[f] = (G.furn[f] || 0) + 1;
+    SFX.chop();
+    burst(x, y + 0.2, z, ['#c98b50', '#a9a49b', '#ffffff'], 14, 2.2, 1.6);
+    if (back.length > 1) say(`Dỡ ${back.length} mảnh`);
+  } else {
+    const on = floorAt(me.x, me.z, me.base + 0.3),
+      { F, back } = attach(s, k, m, G.st);
+    if (s.lift && on && on.F == F) me.base += s.lift; // cả nhà vừa được kê cao lên
+    giveBack(back);
+    spend(needOf(k, m));
+    (m == 'da' && k != 'mai' ? SFX.stone : SFX.chop)();
+    burst(x, y + 0.1, z, m == 'da' ? ['#b4aea2', '#ffffff'] : m == 'tre' ? ['#d8c27e', '#ffffff'] : ['#e0b075', '#c98b50', '#ffffff'], 12, 2.2, 1.6);
+    if (k == 'mong') {
+      // đang đứng ngay chỗ vừa đặt móng: đứng lên trên
+      const f = floorAt(me.x, me.z, me.base + 3);
+      if (f && f.y > me.base) {
+        me.base = f.y;
+        me.on = true;
+      }
+      for (const q of forage) if (q.on && covers(q.x, q.z, 0.25)) pickUp(q); // quà rừng nằm dưới nền: nhặt luôn
+    }
+    bump('build');
+    bump(k == 'cua' || k == 'cuaso' ? 'tuong' : k);
+  }
+  floraDirty();
+  ui();
+  pbar();
+}
+/** Cập nhật hình xem trước. walk: đang đi, bỏ chỗ chạm trên điện thoại. */
+function showGhep(walk) {
+  if (walk && aim && aim.tap) aim = null;
+  const s = aimSpot(),
+    { k, m } = ghep,
+    id = !s ? '' : [k, m, s.k, s.r, s.ok, s.F ? frames.indexOf(s.F) : s.x.toFixed(2) + s.z.toFixed(2) + s.a].join('/');
+  if (id == ghep.id) return;
+  hideGhost();
+  ghep.id = id;
+  if (!s) return;
+  if (k == 'do') {
+    ghep.g = new T3.Group();
+    for (const q of losing(s.F, s.k).slice(0, 24)) {
+      const [a, b, r] = s.F.d.p[q];
+      ghep.g.add(preview({ F: s.F, k: q, r }, a, b));
+    }
+  } else ghep.g = preview(s, k, m);
+  ghostOf(ghep.g, k != 'do' && s.ok ? gOK : gBad);
+  scene.add(ghep.g);
+}
+/** Đứng trên nhà tự ghép: bước lên bậc thấp, đi cầu thang, hụt mép sàn thì rơi. Trả về false nếu đang ở trên đất thường. */
+function standOn(dt) {
+  if (inside || me.up || !frames.length) return (me.on = false);
+  const g = H(me.x, me.z),
+    ft = me.base + me.jy,
+    f = me.ride ? null : floorAt(me.x, me.z, ft + STEP),
+    on = !!f && f.y > g - 0.05 && f.y > WL - 0.66; // bậc thềm chìm dưới nước thì vẫn là bơi
+  if (!on && !me.on) return false;
+  const top = on ? f.y : WL - g > 0.85 ? WL - 0.62 : g; // rơi xuống nước sâu thì nổi
+  if (me.jy > 0) {
+    me.jy = max(ft - top, 1e-3);
+    me.base = top;
+  } else if (top < me.base - 0.55) {
+    me.jy = me.base - top;
+    me.jv = 0;
+    me.base = top;
+  } else me.base = lerp(me.base, top, 1 - Math.exp(-dt * 18));
+  me.on = on;
+  me.fy = on ? 0 : me.base - g;
+  me.y = me.base;
+  return true;
+}
+/* nội thất trong nhà tự ghép */
+function startItem(k) {
+  if (build || ghep) endBuild();
+  if (furnish) endFurn();
+  const g = ghostOf(furn(k), ghostOK);
+  scene.add(g);
+  furnish = { k, r: 0, g };
+  $('#buildTip').hidden = false;
+  $('#buildTip').innerHTML = `Đang đặt <b>${FURN[k].n}</b>: ${touch ? 'bấm Làm để đặt, bấm vào đây để thôi' : 'E đặt, R xoay, Esc thôi'}`;
+  lastCtx = '';
+}
+function showItem() {
+  const p = itemSpot(feet(), furnish.k, furnish.r);
+  furnish.g.visible = !!p;
+  if (!p) return;
+  const [x, z] = frameW(p.F, p.it.x, p.it.z);
+  furnish.g.position.set(x, p.F.d.y + p.it.n * WH + 0.01, z);
+  furnish.g.rotation.y = p.F.d.a + furnish.r * (PI / 2);
+  ghostOf(furnish.g, p.ok ? ghostOK : ghostBad);
+}
+function placeItem() {
+  const k = furnish.k,
+    p = itemSpot(feet(), k, furnish.r);
+  if (!p || !p.ok || !(G.furn[k] > 0)) return SFX.no();
+  G.furn[k]--;
+  addItem(p.F, p.it);
+  SFX.chop();
+  const [x, z] = frameW(p.F, p.it.x, p.it.z);
+  burst(x, me.base + 0.4, z, ['#e0b075', '#ffffff'], 8);
+  bump('furn');
+  if (!G.furn[k]) endFurn();
+  lastCtx = '';
+}
+/** Việc làm được với món đồ trước mặt trong nhà tự ghép (giống ctxIn). */
+function ctxItem() {
+  const a = itemAhead(feet());
+  if (!a) return null;
+  const { F, q, w } = a,
+    k = q.it.k,
+    U_ = FURN[k].use,
+    nm = FURN[k].n.toLowerCase(),
+    take_ = () => {
+      dropItem(F, q);
+      G.furn[k] = (G.furn[k] || 0) + 1;
+      SFX.pop();
+      lastCtx = '';
+    },
+    go = {
+      sleep: ['Ngủ', () => sleep()],
+      ward: ['Mở tủ quần áo', ward],
+      cook: ['Nấu ăn', () => cook('fire')],
+      sit: ['Ngồi', () => (me.sit = { chair: 1, x: w[0], z: w[1], ry: q.it.r * (PI / 2) + F.d.a, fx: 0, fz: 0, y: k == 'f_sofa' ? 0.28 : 0.42, by: F.d.y + q.it.n * WH })],
+    }[U_] || [
+      'Dời ' + nm,
+      () => {
+        const r = q.it.r;
+        take_();
+        startItem(k);
+        furnish.r = r;
+      },
+    ];
+  return { n: go[0], f: go[1], alt: { n: 'Cất ' + nm, f: take_ } };
 }
 /* ---------- bàn chế tạo ---------- */
 /** Tặng một bàn chế tạo cạnh nhà ở đầu game (và cho bản lưu cũ chưa có). */
@@ -1263,7 +1590,8 @@ function craftHere() {
 function buildKey() {
   if (!playing || modal()) return;
   if (inside) return furnish ? endFurn() : furnMenu();
-  build ? endBuild() : buildMenu();
+  if (furnish) return endFurn();
+  build || ghep ? endBuild() : buildMenu();
 }
 
 /* ---------- vào trong nhà ---------- */
@@ -1327,7 +1655,8 @@ function enterHouse(key, at) {
   if (inside || !playing) return;
   const I = houseInfo(key);
   stopFish();
-  if (build) endBuild();
+  if (build || ghep) endBuild();
+  if (furnish) endFurn();
   const R = room(I.kind, I.w, I.d);
   R.g.position.set(I.cx, I.y, I.cz);
   R.g.rotation.y = I.a;
@@ -1467,7 +1796,7 @@ function startFurn(k) {
   inside.R.g.add(g);
   furnish = { k, r: 0, g };
   $('#buildTip').hidden = false;
-  $('#buildTip').innerHTML = `Đang đặt <b>${FURN[k].n}</b>: E đặt, R xoay, Esc thôi`;
+  $('#buildTip').innerHTML = `Đang đặt <b>${FURN[k].n}</b>: ${touch ? 'bấm Làm để đặt, bấm vào đây để thôi' : 'E đặt, R xoay, Esc thôi'}`;
   lastCtx = '';
 }
 function endFurn() {
@@ -1838,7 +2167,7 @@ function book() {
       'Dân làng',
       VIL.map((v) => {
         const g = G.vil[v.id];
-        return `<div class="card ${g && g.met ? '' : 'no'}">${IC[v.sp] || IC.noi}<b>${g && g.met ? v.n : '???'}</b><small>${g && g.met ? `${'♥'.repeat(hearts(v.id)) || 'Mới quen'}. Thích ${v.likes.slice(0, 2).map(nameOf).join(', ')}` : 'Sống ở ' + (v.at == 'home' ? 'gần vườn nhà' : v.at == 'shore' ? 'bờ Hồ Gương' : BIOMES[B[v.at]].n)}</small></div>`;
+        return `<div class="card ${g && g.met ? '' : 'no'}">${IC[v.sp] || IC.noi}<b>${g && g.met ? v.n : '???'}</b><small>${g && g.met ? `${'♥'.repeat(hearts(v.id)) || 'Mới quen'}. Thích ${v.likes.slice(0, 2).map(nameOf).join(', ')}` : 'Sống ở ' + (v.at == 'home' ? 'gần vườn nhà' : v.at == 'shore' ? 'bờ Hồ Gương' : v.at.startsWith('v:') ? VILLAGES.find((V) => V.k == v.at.slice(2)).n : BIOMES[B[v.at]].n)}</small></div>`;
       }).join(''),
     ) +
     sec(
@@ -1951,6 +2280,7 @@ const marks = () => [
       const [i, j] = k.split(',');
       return [i * T, j * T, t.t == 'tent' ? '#fff3d9' : '#ff8a3c'];
     }),
+  ...frames.map((F) => [F.d.x, F.d.z, '#d08a4a']), // nhà tự ghép
   ...coop.pins(), // bạn chơi cùng, màu áo của từng người
 ];
 let miniSpan = 120; // bản đồ nhỏ thấy bao nhiêu mét (lăn chuột để đổi)
@@ -2188,6 +2518,11 @@ function castSpot() {
 function ctx() {
   if (inside) return ctxIn();
   if (me.up) return null; // trên hiên, bậc thang nhà sàn: không cuốc, không xây
+  if (ghep) return ctxGhep();
+  if (furnish) {
+    const p = itemSpot(feet(), furnish.k, furnish.r);
+    return { n: !p ? 'Đứng lên sàn nhà để đặt' : p.ok ? 'Đặt ' + FURN[furnish.k].n.toLowerCase() : 'Chỗ này không đặt được', f: placeItem, alt: { n: 'Xoay', f: rotF } };
+  }
   if (build) {
     const p = placeSpot();
     return { n: p.ok ? 'Xây ' + BUILD[build.k].n.toLowerCase() : p.afford ? 'Chỗ này không xây được' : 'Thiếu nguyên liệu', f: place, alt: { n: 'Xoay', f: rotB }, build: 1 };
@@ -2197,7 +2532,7 @@ function ctx() {
     return {
       n: 'Đứng dậy',
       f: standUp,
-      alt: { n: 'Nấu ăn', f: () => cook('fire') },
+      alt: me.sit.chair ? null : { n: 'Nấu ăn', f: () => cook('fire') },
     };
   if (me.fish)
     return me.fish.ph == 'bite' ? { n: 'Giật cần!', f: reel } : { n: 'Thu cần', f: stopFish };
@@ -2222,6 +2557,11 @@ function ctx() {
     else if (a.farm && ready(a.farm)) alt = { n: { ga: 'Nhặt trứng', bo: 'Vắt sữa', cuu: 'Xén lông' }[a.kind], f: () => collect(a) };
     else if (a.bud) alt = a.bud.mode == 'theo' ? { n: 'Ở nhà trông vườn', f: () => setMode(a, 'trong') } : { n: 'Đi theo mình', f: () => setMode(a, 'theo') };
     return { n: 'Vuốt ve ' + a.n, f: () => pet(a), alt, ren: a.vil ? null : a };
+  }
+  if (me.on) {
+    const c = ctxItem();
+    if (c) return c;
+    if (me.base - H(me.x, me.z) > 1.4) return sel >= 0 && ITEMS[sel].k == 'rod' && castSpot() ? { n: 'Thả câu', f: () => castLine(castSpot()) } : null; // trên lầu: không với tới đất
   }
   const fire = nearFire(2.9);
   if (fire) return { n: 'Ngồi sưởi', f: () => sit(fire), alt: { n: 'Nấu ăn', f: () => cook('fire') } };
@@ -2435,6 +2775,7 @@ function ctx() {
   return null;
 }
 const rotB = () => {
+  if (ghep) return rotG();
   if (!build) return;
   build.r = (build.r + 1) % 4;
   lastCtx = '';
@@ -2710,32 +3051,31 @@ function stepTrees(dt) {
     }
   }
 }
-function gather(f) {
-  swing(() => {
-    setForage(f, false);
-    G.fg[f.id] = G.day;
-    if (f.mat) {
-      const n = f.k == 'quang' || f.k == 'nhua' ? 1 : 2;
-      G.res[f.k] += n;
-      SFX.pop();
-      burst(f.x, f.y + 0.4, f.z, ['#fff3b0', '#ffffff'], 10);
-      float(f.x, f.y + 1, f.z, `+${n} ${MATS[f.k].n.toLowerCase()}`);
-      bump('mat');
-      return;
-    }
-    G.prod[f.k] = (G.prod[f.k] || 0) + 1;
-    const first = !G.found[f.k];
-    G.found[f.k] = (G.found[f.k] || 0) + 1;
+const gather = (f) => swing(() => pickUp(f));
+function pickUp(f) {
+  setForage(f, false);
+  G.fg[f.id] = G.day;
+  if (f.mat) {
+    const n = f.k == 'quang' || f.k == 'nhua' ? 1 : 2;
+    G.res[f.k] += n;
     SFX.pop();
-    burst(f.x, f.y + 0.4, f.z, ['#fff3b0', '#ffd257', '#ffffff'], 12);
-    float(f.x, f.y + 1, f.z, '+1 ' + FORAGE[f.k].n);
-    if (first) {
-      toast('Quà thiên nhiên mới!', FORAGE[f.k].n, IC[f.k]);
-      SFX.big();
-    }
-    bump('forage');
-    bump('kinds');
-  });
+    burst(f.x, f.y + 0.4, f.z, ['#fff3b0', '#ffffff'], 10);
+    float(f.x, f.y + 1, f.z, `+${n} ${MATS[f.k].n.toLowerCase()}`);
+    bump('mat');
+    return;
+  }
+  G.prod[f.k] = (G.prod[f.k] || 0) + 1;
+  const first = !G.found[f.k];
+  G.found[f.k] = (G.found[f.k] || 0) + 1;
+  SFX.pop();
+  burst(f.x, f.y + 0.4, f.z, ['#fff3b0', '#ffd257', '#ffffff'], 12);
+  float(f.x, f.y + 1, f.z, '+1 ' + FORAGE[f.k].n);
+  if (first) {
+    toast('Quà thiên nhiên mới!', FORAGE[f.k].n, IC[f.k]);
+    SFX.big();
+  }
+  bump('forage');
+  bump('kinds');
 }
 /* câu cá */
 function castLine(s) {
@@ -2842,7 +3182,18 @@ function standUp() {
   const s = me.sit;
   me.sit = null;
   if (s.chair) {
-    // ghế trong nhà: đứng dậy bước ra phía trước ghế
+    // ghế trong nhà: đứng dậy bước ra phía trước ghế, vướng tường thì sang bên hoặc ra sau
+    if (s.by !== undefined)
+      for (const a of [0, PI / 2, -PI / 2, PI]) {
+        const go = (d, r) => {
+          const x = s.x + sin(s.ry + a) * d,
+            z = s.z + cos(s.ry + a) * d,
+            q = pushFrames(x, z, r, s.by);
+          return hypot(q[0] - x, q[1] - z) < 0.02 && [x, z];
+        };
+        const q = go(0.62, 0.05) && go(0.8, 0.2);
+        if (q) return ([me.x, me.z] = q);
+      }
     me.x = s.x + sin(s.ry) * 0.75;
     me.z = s.z + cos(s.ry) * 0.75;
     return;
@@ -2902,12 +3253,14 @@ function nextDay() {
   // cây mọc lại sau 3 ngày, quà rừng sau 2 ngày
   for (const id in G.cut)
     if (G.day - G.cut[id] >= 3) {
+      const t = solidSrc(+id); // dưới nền nhà tự ghép thì không mọc lại
+      if (t && covers(t.p.x, t.p.z, 0.9)) continue;
       delete G.cut[id];
       cut.delete(+id);
     }
   floraDirty();
   for (const f of forage)
-    if (!f.on && G.day - (G.fg[f.id] ?? -9) >= 2) {
+    if (!f.on && G.day - (G.fg[f.id] ?? -9) >= 2 && !covers(f.x, f.z, 0.3)) {
       setForage(f, true);
       delete G.fg[f.id];
     }
@@ -2952,7 +3305,7 @@ const alt = () => {
 };
 const ren = () => {
   if (!playing || modal() || sleeping) return;
-  if (build) return rotB();
+  if (build || ghep) return rotB();
   if (furnish) return rotF();
   const c = ctx();
   if (c && c.ren) rename(c.ren);
@@ -2980,8 +3333,8 @@ addEventListener('keydown', (e) => {
     if (modal() || !$('#talk').hidden) {
       document.querySelectorAll('.dlg').forEach((d) => (d.hidden = true));
       $('#talk').hidden = true;
-    } else if (build || furnish) {
-      if (build) endBuild();
+    } else if (build || ghep || furnish) {
+      if (build || ghep) endBuild();
       if (furnish) endFurn();
     } else settings();
     return;
@@ -3007,6 +3360,7 @@ addEventListener('keydown', (e) => {
   }
   keys[e.code] = 1;
   if (e.repeat) return;
+  if (ghep && ghepKey(e.code)) return;
   if (e.code == 'KeyE') act();
   if (e.code == 'Space') {
     e.preventDefault();
@@ -3044,7 +3398,9 @@ cv.onpointerdown = (e) => {
   ptr.set(e.pointerId, [e.clientX, e.clientY]);
   moved = 0;
 };
+const aimAt = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
 cv.onpointermove = (e) => {
+  if (e.pointerType == 'mouse') aim = aimAt(e);
   const p = ptr.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p[0],
@@ -3068,6 +3424,7 @@ cv.onpointermove = (e) => {
 cv.onpointerup = (e) => {
   ptr.delete(e.pointerId);
   if (moved < 6 && e.pointerType == 'mouse') act();
+  if (moved < 10 && e.pointerType != 'mouse' && ghep) aim = Object.assign(aimAt(e), { tap: 1 }); // điện thoại: chạm vào đâu thì ngắm chỗ đó
 };
 cv.onpointercancel = (e) => ptr.delete(e.pointerId);
 cv.addEventListener(
@@ -3112,7 +3469,7 @@ cv.addEventListener(
 $('#act').onclick = act;
 $('#jump').onclick = jump;
 $('#ride').onclick = alt;
-$('#buildTip').onclick = endBuild;
+$('#buildTip').onclick = () => (furnish ? endFurn() : endBuild());
 // điện thoại: các nút gom vào một menu, bấm nút nào thì menu tự đóng
 $('#bMenu').onclick = () => $('#bMenu').setAttribute('aria-expanded', $('#top').classList.toggle('open'));
 $('#btns').addEventListener('click', () => {
@@ -3256,7 +3613,8 @@ function stiltY() {
   const i = min(5, floor((lz - 3.55) / 0.3) + 1);
   return max(0, DECK - i * 0.24);
 }
-const bump2 = (x, z, r, hop, pl) => {
+/** by: { x, z, y } chỗ đứng cũ và độ cao bàn chân, cho ai lên được nhà tự ghép (người chơi đi bộ, thú cưng). */
+const bump2 = (x, z, r, hop, pl, by) => {
   if (abs(x - HOUSE[0]) < 8 && abs(z - HOUSE[1]) < 9) [x, z] = stiltCol(x, z, r, pl);
   if (pl && me.up) return [x, z];
   for (const c of col) {
@@ -3275,6 +3633,7 @@ const bump2 = (x, z, r, hop, pl) => {
   }
   [x, z] = pushOut(x, z, r);
   [x, z] = villageCol(x, z, r);
+  if (frames.length) [x, z] = by ? pushFrames(x, z, r, by.y, by.x, by.z) : pushFrames(x, z, r, null);
   const i = floor(x / T + 0.5),
     j = floor(z / T + 0.5);
   for (let a = -1; a < 2; a++)
@@ -3822,7 +4181,7 @@ function step(dt) {
   if (me.fish && il > 0.2) stopFish();
   if ((me.act && !me.act.pet && !me.ride) || me.fish) ix = iz = 0;
   const run = keys.ShiftLeft || keys.ShiftRight,
-    dep = inside ? -1 : WL - H(me.x, me.z),
+    dep = inside || me.on ? -1 : WL - H(me.x, me.z),
     sp = (me.ride ? (run ? 8.5 : 6) : run ? 6.2 : 4.2) * (me.swim ? 0.5 : dep > 0.2 && !me.ride ? 0.75 : 1),
     wx = (cos(yaw) * ix + sin(yaw) * iz) * sp,
     wz = (-sin(yaw) * ix + cos(yaw) * iz) * sp,
@@ -3833,14 +4192,14 @@ function step(dt) {
   if (il > 0.05) me.ry = turn(me.ry, atan2(wx, wz), 1 - Math.exp(-dt * 12));
   if (fpv) me.ry = yaw + PI;
   if (!me.sit) {
-    const [nx, nz] = inside ? roomBump(me.x + me.vx * dt, me.z + me.vz * dt, 0.3) : bump2(me.x + me.vx * dt, me.z + me.vz * dt, me.ride ? 0.75 : 0.34, me.jy > 0.3, true);
+    const [nx, nz] = inside ? roomBump(me.x + me.vx * dt, me.z + me.vz * dt, 0.3) : bump2(me.x + me.vx * dt, me.z + me.vz * dt, me.ride ? 0.75 : 0.34, me.jy > 0.3, true, me.ride ? null : { x: me.x, z: me.z, y: me.base + me.jy });
     // trâu không lội chỗ sâu
     if (!(me.ride && WL - H(nx, nz) > 0.5)) {
       me.x = nx;
       me.z = nz;
     }
   }
-  const depth = inside ? -1 : WL - H(me.x, me.z);
+  const depth = inside || me.on ? -1 : WL - H(me.x, me.z);
   me.swim = !me.ride && !me.sit && depth > 0.85 && !fordAt(me.x, me.z) && !inPond(me.x, me.z);
   if (me.swim && depth > 1.5 && biomeAt(me.x, me.z) == B.lake) bump('swim');
   me.ph += dt * (v * 2.5 + 0.001);
@@ -3880,14 +4239,17 @@ function step(dt) {
     }
   }
   // trên bậc thang, hiên nhà sàn: độ cao đi êm theo từng bậc
-  me.fy = lerp(me.fy || 0, inside ? 0 : stiltY(), 1 - Math.exp(-dt * 16));
-  me.y = inside ? inside.y : H(me.x, me.z) + me.fy;
-  if (!inside && fordAt(me.x, me.z)) me.y = max(me.y, WL + 0.08);
+  if (!standOn(dt)) {
+    me.fy = lerp(me.fy || 0, inside ? 0 : stiltY(), 1 - Math.exp(-dt * 16));
+    me.y = inside ? inside.y : H(me.x, me.z) + me.fy;
+    if (!inside && fordAt(me.x, me.z)) me.y = max(me.y, WL + 0.08);
+    me.base = me.y;
+  }
   doors(dt);
   for (const s of spinners) s.rotation.z -= dt * (0.6 + G.wx * 0.8);
   for (const s of villageSpin) s.rotation.z -= dt * (0.6 + G.wx * 0.8);
   if (me.swim) {
-    me.y = WL - 0.62 + sin(tt * 2.2) * 0.03;
+    me.y = me.base = WL - 0.62 + sin(tt * 2.2) * 0.03;
     hr.aL.rotation.set(-1.4 + sin(tt * 4) * 0.6, 0, 0.3);
     hr.aR.rotation.set(-1.4 - sin(tt * 4) * 0.6, 0, -0.3);
     hr.lL.rotation.x = sin(tt * 5) * 0.5;
@@ -3936,7 +4298,7 @@ function step(dt) {
     me.x = me.sit.x;
     me.z = me.sit.z;
     me.ry = me.sit.chair ? me.sit.ry : atan2(me.sit.fx - me.x, me.sit.fz - me.z);
-    me.y = (inside ? inside.y : H(me.x, me.z)) + me.sit.y;
+    me.y = (me.sit.by ?? (inside ? inside.y : H(me.x, me.z))) + me.sit.y;
     hr.lL.rotation.x = hr.lR.rotation.x = -1.35;
     hr.aL.rotation.x = hr.aR.rotation.x = -1.15 + sin(tt * 1.7) * 0.05;
   }
@@ -4012,8 +4374,8 @@ function step(dt) {
         spd = p.run || p.sp * (p.flee > 0 ? 3.4 : 1);
         const ox = p.x,
           oz = p.z;
-        let [nx, nz] = bump2(p.x + sin(r) * spd * dt, p.z + cos(r) * spd * dt, p.r * 0.8);
-        if (WL - H(nx, nz) > 0.05) [nx, nz] = [ox, oz];
+        let [nx, nz] = bump2(p.x + sin(r) * spd * dt, p.z + cos(r) * spd * dt, p.r * 0.8, false, false, p.bud && { x: p.x, z: p.z, y: p.gy ?? H(p.x, p.z) });
+        if (WL - H(nx, nz) > 0.05 && !(p.bud && floorAt(nx, nz, (p.gy ?? -99) + STEP))) [nx, nz] = [ox, oz];
         p.x = nx;
         p.z = nz;
         if (hypot(p.x - ox, p.z - oz) < spd * dt * 0.3 || p.w < -9) {
@@ -4041,7 +4403,16 @@ function step(dt) {
     if (p.tail) p.tail.rotation.y = sin(tt * (p.bud || p.kind == 'stray' ? 12 : 3) + p.x) * (p.bud || p.happy ? 0.6 : 0.25);
     p.happy = max(0, p.happy - dt);
     p.legs.forEach((l, i) => (l.rotation.x = sin(p.ph + (i == 0 || i == 3 ? 0 : PI)) * 0.5 * min(1, spd)));
-    const gy = H(p.x, p.z);
+    let gy = H(p.x, p.z);
+    if (p.bud && frames.length) {
+      // thú cưng theo chủ lên nhà tự ghép, leo được cầu thang
+      const f = floorAt(p.x, p.z, (p.gy ?? gy) + STEP);
+      if (f) gy = max(gy, f.y);
+      p.gy = gy = lerp(p.gy ?? gy, gy, min(1, dt * 14));
+      if (p.bud.mode == 'theo' && me.on && dme < 12 && abs(me.base - gy) > 1.6) {
+        if ((p.lost = (p.lost || 0) + dt) > 3) [p.x, p.z, p.gy, p.lost] = [me.x - sin(me.ry) * 0.7, me.z - cos(me.ry) * 0.7, me.base, 0];
+      } else p.lost = 0;
+    } else p.gy = undefined;
     p.y = p.held
       ? me.y + (p.kind == 'rab' ? 0.5 : 0.45)
       : gy +
@@ -4164,11 +4535,11 @@ function step(dt) {
     const wrap = (a, c) => ((((a - c + 18) % 36) + 36) % 36) - 18 + c;
     E.set(tt * f[4] * 2 + f[3], f[3], tt * f[4]);
     pv.set(wrap(f[0], me.x), f[1] + me.y, wrap(f[2], me.z));
-    const q = (G.sea == 1 && i % 4 ? 0 : snowy ? fallN : bare ? 0 : 1) * sm(1.5, 3.5, pv.distanceTo(cam.position));
+    const q = (under || (G.sea == 1 && i % 4) ? 0 : snowy ? fallN : bare ? 0 : 1) * sm(1.5, 3.5, pv.distanceTo(cam.position));
     fall.setMatrixAt(i, M4.compose(pv, Q.setFromEuler(E), cp.set(q, q, q)));
   }
   fall.instanceMatrix.needsUpdate = true;
-  rain.visible = wet > 0.05 && !snowy && !inside;
+  rain.visible = wet > 0.05 && !snowy && !inside && !under;
   if (rain.visible) {
     const wrap = (a, c) => ((((a - c + 16) % 32) + 32) % 32) - 16 + c;
     rain.material.opacity = 0.42 * wet;
@@ -4248,15 +4619,17 @@ function step(dt) {
   if (playing) {
     target = me.ride || me.sit || me.swim || me.fish || held ? null : tk(me.x + sin(me.ry) * 1.05, me.z + cos(me.ry) * 1.05);
     const c = go ? ctx() : null,
-      id = c ? c.n + (c.alt ? c.alt.n : '') + (c.ren ? c.ren.n : '') : '';
+      id = c ? c.n + (c.alt ? c.alt.n : '') + (c.ren ? c.ren.n : '') : '-';
     cur.visible = !!(c && (c.tile || c.build));
     cur.material.color.set(build ? (c && c.n.startsWith('Xây') ? 0x7ee08a : 0xff7a6a) : 0xffffff);
-    if (furnish) {
+    if (furnish && !inside) showItem();
+    else if (furnish) {
       const p = furnSpot();
       furnish.g.position.set(p.x, 0.01, p.z);
       furnish.g.rotation.y = furnish.r * (PI / 2);
       ghostOf(furnish.g, p.ok ? ghostOK : ghostBad);
     }
+    if (ghep) showGhep(il > 0.2);
     if (build && ghost) {
       const p = placeSpot();
       ghost.position.set(p.cx, p.y, p.cz);
@@ -4303,16 +4676,20 @@ function step(dt) {
       cp.set(me.x + fx * 0.12, ey, me.z + fz * 0.12);
       pv.set(cp.x + fx * cos(fpPitch), ey - sin(fpPitch), cp.z + fz * cos(fpPitch));
     } else {
-      const d = inside ? min(dist, 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) + (me.ride ? 1.5 : 0);
-      cp.set(me.x + sin(yaw) * cos(pitch) * d, 0.85 + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
-      pv.set(me.x, me.y + 0.85, me.z);
+      const d = inside ? min(dist, 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) * (ghep ? 1.25 : 1) + (me.ride ? 1.5 : 0),
+        up = !ghep ? 0.85 : ghep.k == 'mai' || ghep.k == 'san' ? 2.5 : 1.5; // đang ghép nhà: lùi ra, ngước lên cho thấy tường và mái
+      cp.set(me.x + sin(yaw) * cos(pitch) * d, up + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
+      pv.set(me.x, me.y + up, me.z);
     }
     if (!$('#bag').hidden) {
       // gùi đồ: nhân vật đứng bên trái màn hình (điện thoại dọc: phía trên)
       const r = me.ry,
         wd = port ? 5.6 : 3.9;
       cp.set(me.x + sin(r) * wd, me.y + (port ? 0.75 : 1.05), me.z + cos(r) * wd);
-      pv.set(me.x + cos(r) * (port ? 0 : 1.55), me.y + (port ? -0.9 : 0.62), me.z - sin(r) * (port ? 0 : 1.55));
+      const q = $('#bagMe').getBoundingClientRect(),
+        // đẩy điểm nhìn sang bên sao cho nhân vật nằm giữa cột trái, cột này hẹp hay rộng tùy màn hình
+        sh = port ? 0 : clamp(1 - (q.left + q.right) / innerWidth, 0.4, 0.85) * wd * Math.tan((cam.fov * PI) / 360) * cam.aspect;
+      pv.set(me.x + cos(r) * sh, me.y + (port ? -0.9 : 0.62), me.z - sin(r) * sh);
     }
     if (!$('#ward').hidden) {
       // tủ đồ: máy quay đứng trước mặt, nhân vật lệch sang phải màn hình
@@ -4341,6 +4718,12 @@ function step(dt) {
   cl.lerp(pv, kk);
   cam.lookAt(cl);
   U.pd.value = playing && fpOn ? -1 : cam.position.distanceTo(hr.root.position); // âm: tắt khoét lá (materials CLEAR)
+  under = stepFrames(dt, { x: me.x, z: me.z, y: me.base }, { fp: fpOn, build: !!ghep || !playing, cam: cp, door: SFX.door });
+  if (!inside) {
+    // đèn trong nhà tự ghép
+    if (under) roomL.position.set(me.x, me.base + 2.35, me.z);
+    roomL.intensity = lerp(roomL.intensity, under ? 2 + night * 6 : 0, 1 - Math.exp(-dt * 6));
+  }
   sky.position.copy(cam.position);
   coop.step(dt, tt);
 }
@@ -4366,7 +4749,7 @@ function size() {
   cam.updateProjectionMatrix();
   const md = min(devicePixelRatio || 1, 2);
   mini.width = mini.height = floor(mini.clientWidth * md) || 150;
-  big.width = big.height = floor(min(innerWidth * 0.84, innerHeight * 0.64, 700) * md);
+  big.width = big.height = floor(min(innerWidth * 0.84, innerHeight * (innerHeight < 520 ? 0.9 : 0.64), 700) * md);
 }
 function setQuality(i) {
   ql = i;
@@ -4409,8 +4792,8 @@ const loop = (t) => {
 /** Đến cạnh một bạn chơi cùng (nút "Đến chỗ bạn"). Không đi được khi đang ngồi, câu, bế thú, trong nhà. */
 function warpTo(x, z) {
   if (!playing || inside || sleeping || me.sit || me.fish || held || me.act) return false;
-  if (build) endBuild();
-  me.ride = false;
+  if (build || ghep) endBuild();
+  me.ride = me.on = false;
   const [nx, nz] = bump2(x + 1.2, z + 1.2, 0.34, false, true);
   me.x = nx;
   me.z = nz;
@@ -4439,7 +4822,8 @@ function setup(s) {
   G.res = { ...f.res, ...G.res };
   G.look = fixLook(G.look);
   for (const w of WEAR0) if (!G.wear.includes(w)) G.wear.push(w);
-  if (build) endBuild();
+  if (build || ghep) endBuild();
+  if (furnish) endFurn();
   if (inside) leaveRoom();
   G.furn = { ...G.furn };
   G.rooms = { ...G.rooms };
@@ -4448,8 +4832,13 @@ function setup(s) {
   if (!G.tiles) seedWorld();
   for (const k of [...tiles.keys()]) if (!G.tiles[k]) draw(k);
   for (const k in G.tiles) draw(k);
+  G.st = (G.st || []).filter((d) => d && d.p && Object.keys(d.p).length);
+  for (const d of G.st) d.f = d.f || [];
   [me.x, me.z] = G.p;
   me.ride = false;
+  me.on = false;
+  me.base = G.py ?? H(me.x, me.z);
+  me.jy = me.jv = 0;
   me.sit = null;
   me.fish = null;
   held = null;
@@ -4461,6 +4850,7 @@ function setup(s) {
   }
   cut.clear();
   for (const id in G.cut) cut.add(+id);
+  loadFrames(scene, G.st, () => G.tiles);
   floraDirty();
   for (const f of forage) setForage(f, !(f.id in G.fg));
   // bạn thú: tên và chỗ ở đã đổi
@@ -4492,7 +4882,21 @@ function setup(s) {
   ui();
   pick(0);
 }
+/** Điện thoại chơi nằm ngang. Android: vào toàn màn hình rồi khóa hướng ngang; iPhone không cho khóa nên chỉ có màn nhắc #turn (style.css). */
+const phone = touch && min(screen.width, screen.height) < 600;
+const canLock = phone && !!document.documentElement.requestFullscreen && !!(screen.orientation && screen.orientation.lock);
+async function landscape() {
+  if (!canLock) return;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation.lock('landscape');
+  } catch {}
+}
+if (phone) document.body.classList.add('phone');
+$('#bTurn').hidden = !canLock;
+$('#bTurn').onclick = landscape;
 function play() {
+  landscape();
   audio();
   playing = audioState.playing = true;
   $('#title').style.opacity = 0;
@@ -4591,6 +4995,27 @@ window.baopaddy = window.vuon = {
   get furnish() {
     return furnish;
   },
+  frames,
+  startGhep,
+  aimSpot,
+  pieceSlots,
+  save,
+  reFrames: () => loadFrames(scene, (G.st = JSON.parse(JSON.stringify(G.st))), () => G.tiles),
+  freshSpot,
+  attach,
+  detach,
+  losing,
+  floorAt,
+  covers,
+  putPiece,
+  startItem,
+  get ghep() {
+    return ghep;
+  },
+  get under() {
+    return under;
+  },
+  aim: (p) => (aim = p), // con trỏ chuột giả, toạ độ -1..1; null là ngắm trước mặt
   enterHouse,
   exitHouse,
   startFurn,

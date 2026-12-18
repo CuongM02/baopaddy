@@ -8,7 +8,7 @@ Mục tiêu hình ảnh: chi tiết, ấm, gần các game cozy 3D trên PC, nh�
 - `npm install`, rồi `npm run dev`: chạy thử, tự tải lại khi sửa code
 - `npm run build`: bản web nhiều file trong `dist/web/`
 - `npm run single`: gộp thành một file `dist/baopaddy.html`, mở thẳng hoặc đăng lên web đều chạy
-- `python3 scripts/test.py [cảnh...]`: chơi thử tự động, ảnh lưu ở `shots/`. Chạy `npm run single` trước. Cần `pip install playwright` và Google Chrome (tự tìm ở chỗ cài mặc định, không cần `playwright install`). Trên Windows chạy bằng `python` và đặt `PYTHONIOENCODING=utf-8` để in được tiếng Việt. Các cảnh: title play close buf wide pond fire spring folk ward inside houses bighouses village village2 village3 chop fall rock shatter ride winter fp phone
+- `python3 scripts/test.py [cảnh...]`: chơi thử tự động, ảnh lưu ở `shots/`. Chạy `npm run single` trước. Cần `pip install playwright` và Google Chrome (tự tìm ở chỗ cài mặc định, không cần `playwright install`). Trên Windows chạy bằng `python` và đặt `PYTHONIOENCODING=utf-8` để in được tiếng Việt. Các cảnh: title play close buf wide pond fire spring folk ward inside houses bighouses village village2 village3 chop fall rock shatter ride winter ghep ghepin fp phone (phone chụp thêm `phone_ghep`, `phone_doc`)
 - `python3 scripts/coop.py`: thử Chơi cùng với hai trình duyệt riêng (tạo phòng, vào bằng mã và link mời, đi, nhảy, cưỡi trâu, vào nhà, đổi đồ, rời phòng), ảnh `shots/coop_*.png`. Tự bật máy chủ PeerJS trên máy (gói `peer`, cổng 9000, trang mở với `?peer=127.0.0.1:9000`). `--cloud` thì dùng máy chủ PeerJS công khai như bản đăng web.
 
 - Đăng web: repo GitHub `CuongM02/baopaddy` (công khai). Đẩy lên nhánh `main` thì GitHub Actions (`.github/workflows/pages.yml`) tự `npm run build` và đăng `dist/web` lên https://cuongm02.github.io/baopaddy/ sau khoảng một phút. Vì vậy chỉ đẩy khi test đã qua. Git trong repo này ký tên bằng địa chỉ no-reply của GitHub, đừng đổi sang email thật. `_ref`, `dist`, `shots` không đưa lên.
@@ -19,6 +19,8 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 | File | Nội dung |
 |---|---|
 | `src/main.js` | Trạng thái `G`, ô đất, hành động (`ctx()`), câu cá, nấu ăn, chế độ xây (`startBuild`, `placeSpot`, `place`, `unbuild`), tủ đồ `ward`, dân làng (`talk`, `gift`, học công thức; lịch theo giờ `DAY`, `plan`, tìm đường A* `vGrid`/`route`, dáng làm việc `folkPose`), thú nuôi và thú cưng (`buddyAI`), quạ (`stepCrows`), bản đồ và sương mù (bản đồ lớn thu phóng được: `mapZoom`, `mz`, `mcx/mcz`; bản đồ nhỏ lăn chuột đổi `miniSpan`), thời tiết, vòng lặp `step(dt)` |
+| `src/frame.js` | Nhà tự ghép từng mảnh, phần luật: khung nhà `frames` (lưu ở `G.st`), chỗ ghép `slots`, chỗ tựa `stable`, dựng lại `rebuild`, ghép `attach`, dỡ `detach`, mặt sàn `floorAt`, va chạm `pushFrames`, cửa tự mở và cắt mái `stepFrames`, bày đồ `itemSpot` |
+| `src/pieces.js` | Nhà tự ghép, phần hình: `pieceGeo(mảnh, vật liệu)` (dựng khi cần, dùng chung), mái liền khối `roofGeo`, vật liệu cắt được để nhìn vào trong `cutM`/`wallM`, khối vát ít đỉnh `chunk` |
 | `src/home.js` | Trong nhà: căn phòng `room(kiểu, rộng, sâu)` theo `ROOMSTYLE`, mô hình nội thất `furn(k)` |
 | `src/terrain.js` | Bản đồ 720×720 m (`HALF` 360, `EDGE` 333): 10 vùng (`BIOMES`, `biomeAt`), độ cao `H(x,z)`, hồ, sông, đường mòn, mặt hồ lớn `lakeWater`, ảnh bản đồ `mapCanvas`; xuất lại `VILLAGES, villageAt, villageNear, villageCol` từ vplan |
 | `src/vplan.js` | Bố cục 6 làng (Lúa, Hoa, Tre, Phong, Cát, Chài), chỉ có dữ liệu và toán: danh sách `items` theo toạ độ cục bộ (đổi sang toạ độ thế giới khi nạp), san nền `vTerrain`, vẽ đường làng `vDraw`, va chạm hàng rào `villageCol`, chỗ đứng dân làng `folk`, chỗ đến theo giờ `spots` (nha, lam, san), thú `ani`, đàn vịt `ducks` |
@@ -81,6 +83,14 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 - Bố cục bản đồ giãn theo `SC` (1,5) trong `terrain.js`: tâm vùng `SEEDS`, `LABELS`, `LAKES`, `RIVER`, `TRAILS` (điểm xa vườn hơn 40 m) nhân `SC`; hằng số độ cao theo vị trí (vách núi, ruộng bậc thang, đầu sông) viết theo `z / SC`. Vườn nhà quanh gốc toạ độ không giãn. Toạ độ làng trong `vplan.js` là số tuyệt đối, dời làng xong phải xem lại nước và dốc quanh làng (Chài cần bờ hồ ở x ≈ +15, suối Làng Hoa phải chạm sông).
 - Sương mù bản đồ có `FOGN` = 60 ô mỗi cạnh (mỗi ô 24 m). Đừng đổi `FOGN`, vì bản lưu ghi theo chỉ số ô.
 
+- Nhà tự ghép (`ghep` trong main.js: bảng B → Nhà gỗ, đá, tre; phím 1–9 chọn mảnh, 0 dỡ, Q đổi vật liệu, R xoay): mỗi khung nhà trong `G.st` là `{x, z, a, y, p, f}`, mã mảnh ghi ở đầu `frame.js`. Một ô nhà `S` = 2,6 m (hai ô đất), một tầng `WH` = 2,6 m. Giá ở `PMATS`, tên ở `PIECES` (data.js). Thêm loại mảnh mới: thêm vào `PIECES`, `PMATS`, icon `g_<mã>`, hình trong `MAKE` (pieces.js), chỗ ghép trong `slots`, chỗ tựa trong `stable`, va chạm trong `rebuild`.
+- Nhà tự ghép vẽ bằng InstancedMesh theo từng loại mảnh, `rebuild` dựng lại cả khung sau mỗi lần ghép; mái tốn công nhất nên giữ lại khi chữ ký `F.sig` không đổi. Hình mảnh nằm trong `cache`, ĐỪNG `dispose`. Hình chỉ được dựng lúc chơi, không dựng lúc nạp tệp (`bake` gọi `R()`, sẽ xê dịch cây cỏ). Trụ góc, chân móng, kè đá, bậc thềm trước cửa tầng trệt là tự mọc, không lưu.
+- Độ cao người chơi: `me.base` là chỗ chân đứng (chưa kể nhảy `me.jy`), `me.on` là đang đứng trên nhà tự ghép; `standOn` lo bước bậc, cầu thang, rơi. Code ngoài trời mới mà lấy độ cao bằng `H(x, z)` thì nhớ xét `me.on`. Thú cưng có `p.gy`. Vật cản tròn khác (thú, dân làng) coi nền nhà là khối đặc.
+- Đứng dưới mái (`under`): mái, tầng trên và tường phía máy quay bị `discard` trong shader (uniform `CUT`), bóng đổ vẫn còn. Khi đang ghép (`ghep`) hoặc góc nhìn thứ nhất thì không cắt. Cỏ, hoa, bụi, gốc cây, quà rừng không hiện trong nền nhà (`setFloors`, `bare` trong flora.js).
+- Nhà tự ghép chưa đồng bộ khi Chơi cùng: bạn bè không thấy nhà của nhau.
+
+- Điện thoại chơi nằm ngang: cầm dọc thì `#turn` che cả game và nhắc xoay (chỉ khi `body.phone`, tức máy cảm ứng có cạnh ngắn dưới 600; máy tính bảng vẫn chơi dọc được). `landscape()` (bấm Vào chơi hoặc nút trong `#turn`) vào toàn màn hình rồi khóa hướng ngang; iPhone không cho khóa nên chỉ có màn nhắc. Bố cục ngang nằm gọn trong khối `@media (orientation: landscape) and (max-height: 520px)` ở cuối style.css: nút cần xoay bên trái, nút tròn bên phải, thanh dụng cụ ở giữa, `--sl`/`--sr` chừa tai thỏ. Thêm nút hay bảng mới thì xem thử ở 740×340 và 844×390. Câu nhắc có phím (E, R, Esc) phải có bản cho `touch`.
+
 ## Thay bằng mô hình .glb
 1. Đặt file vào `public/models/`, ghi nguồn và giấy phép vào `public/models/CREDITS.md`. Chỉ dùng CC0 hoặc loại cho phép dùng trong game.
 2. Nạp bằng `GLTFLoader` từ `three/addons/loaders/GLTFLoader.js`, bật `castShadow` và `receiveShadow`, chỉnh tỉ lệ (capy cao khoảng 1.8 m tính cả nón).
@@ -93,4 +103,5 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 3. Hang động ở núi tuyết, khu rừng ẩn có thú hiếm
 4. Nội thất treo tường (tranh, kệ), đổi màu sàn và tường trong nhà
 5. Thay capy và trâu bằng mô hình .glb có xương
-6. Chơi cùng: chuyển chủ phòng khi chủ phòng thoát, thấy thú cưng đi theo bạn, chat nhanh hoặc biểu cảm, cùng một thế giới (vườn chung) thì cần máy chủ riêng
+6. Chơi cùng: chuyển chủ phòng khi chủ phòng thoát, thấy thú cưng đi theo bạn, chat nhanh hoặc biểu cảm, thấy nhà tự ghép của nhau, cùng một thế giới (vườn chung) thì cần máy chủ riêng
+7. Nhà tự ghép: thêm kiểu mảnh (nửa tường, cửa sổ tròn, ống khói), sơn màu tường

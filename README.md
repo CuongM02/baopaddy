@@ -11,6 +11,8 @@ Mỗi người chơi có vườn riêng, lưu ngay trong trình duyệt của m�
 ## Phím
 Di chuyển WASD, Space nhảy, E làm, F việc phụ, Tab gùi, B xây, J sổ tay, C chế tạo, O tủ đồ, V góc nhìn thứ nhất, M bản đồ, P chơi cùng, Esc cài đặt (âm thanh, đồ họa, đổi mùa, trợ giúp), 1–9 chọn dụng cụ.
 
+Tự ghép nhà: chặt cây, đập đá lấy nguyên liệu, bấm B chọn Nhà gỗ, đá hoặc tre, rồi đặt từng mảnh (móng, cột, tường, cửa, sàn tầng, cầu thang, mái, lan can). Phím 1–9 chọn mảnh, 0 dỡ, Q đổi vật liệu, R xoay.
+
 ## Chạy và sửa code
 Cần Node.js 18 trở lên.
 1. `npm install` rồi `npm run dev`, mở địa chỉ hiện ra

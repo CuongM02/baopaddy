@@ -13,6 +13,16 @@ URL=pathlib.Path(ROOT,'dist','baopaddy.html').as_uri()
 ADV="n=>{for(let i=0;i<n;i++)baopaddy.step(.05)}"
 SNAP="()=>{const v=baopaddy;v.camera.updateMatrixWorld();for(let i=0;i<2;i++){v.step(.016);v.shot()}}"
 RKF="{let t=null;for(let x=-60;x<=60&&!t;x++)for(let z=-60;z<=60&&!t;z++){const q=v.nearSolid(x,z,.3,['rock']);if(q&&!v.cut.has(q.id)&&!v.smash.has(q.id)&&q.r>1&&Math.hypot(q.x,q.z)>12){v.me.x=q.x;v.me.z=q.z-q.r-.5;v.me.ry=0;v.step(.001);const c=v.ctx();if(c&&c.chop===q.id)t=q}}window.RK=t}"
+# nhà tự ghép: nha(x, z) tìm chỗ trống gần đó rồi ghép một nhà hai tầng 3x3 ô (tầng dưới đá, tầng trên gỗ, mái ngói), trả về khung nhà
+GHEP="""const nha=(X,Z)=>{const v=baopaddy,G=v.G;for(const k in G.res)G.res[k]=900;let F=null;
+ const put=(kd,k,m,r=0)=>{const q=v.pieceSlots(F,kd,m,r).find(q=>q.k==k);if(!q||q.ok===false)throw Error('không ghép được '+kd+' '+k+' '+(q&&q.why));v.attach(q,kd,m,G.st)};
+ for(let d=0;d<40&&!F;d+=2)for(let a=0;a<12&&!F;a++){const x=X+Math.cos(a*.524)*d,z=Z+Math.sin(a*.524)*d,s=v.freshSpot(x,z,0);if(!s.ok)continue;v.attach(s,'mong','da',G.st);F=v.frames[v.frames.length-1];
+  try{for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i||j)put('mong','f:'+i+','+j+',0','da')}catch{while(!v.detach(F,Object.keys(F.d.p)[0],G.st).gone);F=null}}
+ for(let i=0;i<3;i++){put(i==1?'cua':'cuaso','h:'+i+',3,0','da');put(i==1?'cuaso':'tuong','h:'+i+',0,0','da');put(i==1?'cuaso':'tuong','v:0,'+i+',0','da');put(i==1?'tuong':'cuaso','v:3,'+i+',0','da')}
+ put('thang','t:1,2,0','da');put('thang','s:0,1,0','go',0);for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i||j!=1)put('san','f:'+i+','+j+',1','go');
+ for(let i=0;i<3;i++){put(i==1?'cua':'cuaso','h:'+i+',2,1','go');put('cuaso','h:'+i+',0,1','go');put('lancan','h:'+i+',3,1','go')}
+ for(let j=0;j<2;j++){put('cuaso','v:0,'+j+',1','go');put('tuong','v:3,'+j+',1','go')}put('lancan','v:0,2,1','go');put('lancan','v:3,2,1','go');
+ for(let i=0;i<3;i++)for(let j=0;j<2;j++)put('mai','r:'+i+','+j+',2','da');return F};"""
 S={
  'play':("()=>{}",30),
  'close':("()=>{const v=baopaddy;v.G.h=9;v.me.sit=false;v.me.x=-3.2;v.me.z=4.2;v.me.ry=.6;v.cam({yaw:.75,pitch:.12,dist:4})}",40),
@@ -36,6 +46,8 @@ S={
  'shatter':("()=>{const v=baopaddy;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);v.G.h=10;v.G.wx=0;v.pick(3);if(!window.RK||v.cut.has(window.RK.id)){"+RKF+"}const t=window.RK;v.me.x=t.x;v.me.z=t.z-t.r-.5;v.me.ry=0;v.step(.001);for(let i=0;i<6&&v.ctx()&&v.ctx().chop===t.id;i++){v.act();for(let j=0;j<12;j++)v.step(.05)}v.me.x=t.x;v.me.z=t.z+t.r+.6;v.me.ry=Math.PI;v.cam({yaw:Math.PI,pitch:.3,dist:2*t.r+4.5})}",10),
  'ride':("()=>{const v=baopaddy,b=v.bufA,me=v.me;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);v.G.h=10;v.G.wx=0;v.cam({fp:0});if(v.inside)v.exitHouse();me.up=false;me.x=b.x+1.6;me.z=b.z;me.ry=Math.atan2(b.x-me.x,b.z-me.z);v.step(.001);if(!me.ride)v.ride();v.cam({yaw:b.ry+Math.PI/2+0.35,pitch:.28,dist:5})}",30),
  'winter':("()=>{const v=baopaddy;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);if(v.me.ride)v.ride();v.G.sea=3;v.G.h=18.4;v.me.x=-7;v.me.z=-5;v.cam({yaw:.4,pitch:.25,dist:10})}",90),
+ 'ghep':("()=>{"+GHEP+"const v=baopaddy,me=v.me;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);if(me.ride)v.ride();if(v.inside)v.exitHouse();v.G.sea=0;v.G.h=10;v.G.wx=0;v.cam({fp:0});me.up=false;const F=window.NHA=nha(30,32),d=F.d;me.x=d.x+6;me.z=d.z+15;me.ry=Math.PI;v.cam({yaw:.35,pitch:.12,dist:7})}",40),
+ 'ghepin':("()=>{"+GHEP+"const v=baopaddy,me=v.me;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);const F=window.NHA||nha(30,32),d=F.d;v.G.sea=0;v.G.h=10;me.up=false;me.x=d.x+2.6;me.z=d.z+2.6;me.base=d.y;me.on=true;me.ry=2.6;v.G.furn.f_giuong=1;v.startItem('f_giuong');v.step(.01);v.act();v.endBuild();v.cam({yaw:.4,pitch:.5,dist:8})}",40),
  'fp':("()=>{const v=baopaddy,me=v.me;document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);if(me.ride)v.ride();v.G.sea=0;v.G.h=10;me.x=2;me.z=13;me.ry=Math.PI;v.cam({fp:1,yaw:0,fpPitch:.25})}",30),
 }
 with sync_playwright() as p:
@@ -105,6 +117,7 @@ with sync_playwright() as p:
       v.startBuild('chuong');const bt=sh('#buildTip');key('Escape');const h=bt&&!sh('#buildTip')&&!sh('#set');key('Escape');const i=sh('#set');key('Escape');
       const top=[...document.querySelectorAll('#btns button')].filter(b=>getComputedStyle(b).display!='none').map(b=>b.textContent).join(', ');
       const ok=a&&b&&c&&d&&e&&f&&g&&h&&i&&!sh('#set')&&top=='Tủ đồ, Sổ tay, Cài đặt';r.push((ok?'ok ':'SAI ')+'cài đặt: Esc mở đóng, mùa, tiếng, đồ họa, trợ giúp, chơi cùng, đang xây thì Esc chỉ thôi xây ['+[a,b,c,d,e,f,g,h,i].map(Number)+'] nút trên cùng: '+top)}
+     {document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);document.querySelector('#bBook').click();const t=document.querySelector('#bookL').textContent;r.push((!document.querySelector('#book').hidden&&t.includes('Sống ở Làng Lúa')&&!t.includes('undefined')?'ok ':'SAI ')+'sổ tay mở được, ghi đúng làng của dân chưa quen');document.querySelector('#book').hidden=true}
      const vf=v.folk.filter(f=>f.v.at.startsWith('v:')).length,vp=v.pets.filter(p=>p.vil),lon=vp.filter(p=>p.kind=='lon').length;r.push((vf==12&&vp.length==55&&lon==10?'ok ':'SAI ')+'làng: '+vf+' dân, '+vp.length+' thú, '+lon+' lợn');
      const nv=v.VILLAGES.map(V=>vp.filter(p=>p.vil==V.k).length+'/'+V.items.filter(o=>o.t=='h').length);r.push((new Set(nv).size==v.VILLAGES.length?'ok ':'SAI ')+'mỗi làng một khác (thú/nhà): '+nv.join(' '));
      let pg=[];for(const V of v.VILLAGES)for(const o of V.items)if(o.t=='pen'){let nx,nz,gx,gz;if(o.shape=='round'){nx=cos(o.gate);nz=sin(o.gate);gx=o.x+nx*o.r;gz=o.z+nz*o.r}else{const a=o.a||0;nx=sin(a);nz=cos(a);gx=o.x+nx*o.d/2;gz=o.z+nz*o.d/2}let x=gx+nx*3,z=gz+nz*3,st=0;for(let i=0;i<100;i++){const tx=x-nx*.05,tz=z-nz*.05,[px,pz]=v.villageCol(tx,tz,.6);if(Math.hypot(px-tx,pz-tz)>.02)st++;x=px;z=pz}pg.push(V.k+(st?'✗':'✓'))}r.push((pg.every(q=>q.endsWith('✓'))?'ok ':'SAI ')+'cổng chuồng đi qua được: '+pg.join(' '));
@@ -122,11 +135,49 @@ with sync_playwright() as p:
      r.push((G.rooms.home.length==n0+1?'ok ':'SAI ')+'đặt ghế trong nhà ('+sp.x+','+sp.z+')');
      v.me.x=-8;v.me.z=-12+0.6;v.cam({yaw:0,pitch:.6,dist:6});dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS'}));for(let i=0;i<40&&v.inside;i++)s(1);dispatchEvent(new KeyboardEvent('keyup',{code:'KeyS'}));s(2);
      r.push((!v.inside&&v.me.up&&v.me.z>-10&&v.me.z<-8.5?'ok ':'SAI ')+'đi ra cửa, đứng trên hiên: '+v.me.x.toFixed(1)+','+v.me.z.toFixed(1));return r}"""))
+    # tự ghép nhà: bấm đúng phím và ngắm bằng chuột như người chơi
+    if not want: print(g.evaluate("""()=>{const r=[],v=baopaddy,G=v.G,me=v.me,q=x=>document.querySelector(x),s=n=>{for(let i=0;i<n;i++)v.step(.05)},W=2.6,ok=(c,t)=>r.push((c?'ok ':'SAI ')+t);
+     const kd=c=>{dispatchEvent(new KeyboardEvent('keydown',{code:c,cancelable:true}));dispatchEvent(new KeyboardEvent('keyup',{code:c}))};
+     document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);me.up=false;G.wx=0;for(const k in G.res)G.res[k]=200;
+     let P=null;for(let x=14;x<70&&!P;x+=2)for(let z=14;z<70&&!P;z+=2){let a=1;for(const i of [0,W])for(const j of [0,W,2*W])if(!v.freshSpot(x+i,z+j,0).ok)a=0;if(a)P=[x,z]}
+     me.x=P[0]+1.3;me.z=P[1]+8;me.ry=Math.PI;v.cam({yaw:0,pitch:.5,dist:8});s(20);
+     const aim=(x,y,z)=>{v.step(.45);v.camera.updateMatrixWorld();const p=me.x===undefined?0:v.camera.position.clone().set(x,y,z).project(v.camera);v.aim([p.x,p.y]);v.step(.001);return v.aimSpot()};
+     kd('KeyB');q('#buildL [data-g=go]').click();ok(v.ghep&&v.ghep.k=='mong'&&q('#build').hidden&&getComputedStyle(q('#bar')).display=='none','B, chọn Nhà gỗ: vào chế độ ghép, cầm móng');
+     const g0=G.res.go,d0=G.res.da;aim(P[0],v.H(...P),P[1]);kd('KeyE');const F=v.frames[v.frames.length-1];ok(F&&G.res.go==g0-2&&G.res.da==d0-1,'đặt móng đầu tiên, trừ 2 gỗ 1 đá');
+     const bad=[],put=(key,kind,x,y,z,want)=>{kd(key);const a=aim(F.d.x+x,F.d.y+y,F.d.z+z);if(!a||a.k!=want||a.ok===false)bad.push(want+' ngắm ra '+(a&&a.k+' '+a.why));else kd('KeyE')};
+     for(const [i,j] of [[1,0],[0,1],[1,1]])put('Digit1','mong',i*W,0,j*W,'f:'+i+','+j+',0');
+     for(const i of [0,1]){put('Digit3','tuong',i*W,1.3,-W/2,'h:'+i+',0,0');put('Digit4','cuaso',-W/2,1.3,i*W,'v:0,'+i+',0');put('Digit4','cuaso',1.5*W,1.3,i*W,'v:2,'+i+',0')}
+     put('Digit5','cua',0,1.3,1.5*W,'h:0,2,0');put('Digit3','tuong',W,1.3,1.5*W,'h:1,2,0');
+     kd('Digit7');kd('KeyR');kd('KeyR');put('Digit7','thang',W,W*.45,0,'s:1,0,0');
+     for(const [i,j] of [[0,0],[0,1],[1,1]])put('Digit6','san',i*W,W,j*W,'f:'+i+','+j+',1');
+     ok(!bad.length&&Object.keys(F.d.p).length==16,'ngắm bằng chuột đặt đủ 16 mảnh '+bad.join('; '));
+     const a6=aim(F.d.x+W,F.d.y+W,F.d.z);ok(a6&&(a6.k!='f:1,0,1'||a6.ok===false),'không cho lấp ô trên cầu thang');
+     kd('Digit8');for(const [i,j] of [[0,0],[0,1]]){const a=aim(F.d.x+i*W,F.d.y+W+.7,F.d.z+j*W);if(a&&a.ok)kd('KeyE')}ok(F.d.p['r:0,0,1']&&F.d.p['r:0,1,1'],'lợp mái');
+     kd('Digit0');for(const k of ['r:0,0,1','r:0,1,1'])v.detach(F,k,G.st);kd('Escape');s(1);ok(!v.ghep&&q('#set').hidden&&q('#buildTip').hidden&&getComputedStyle(q('#bar')).display!='none','Esc thôi ghép');
+     const walk=(x,z,n=90)=>{let i=0;x+=F.d.x;z+=F.d.z;for(;i<n;i++){const a=x-me.x,b=z-me.z;if(Math.hypot(a,b)<.2)break;v.cam({yaw:Math.atan2(a,b)+Math.PI,pitch:.3,dist:7});dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));v.step(.033)}dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));s(3);return i<n};
+     me.x=F.d.x+W;me.z=F.d.z+2*W+2;s(3);const w1=walk(W,W*.8,60);ok(!w1&&me.z-F.d.z>1.5*W,'tường chặn lại');
+     me.x=F.d.x;me.z=F.d.z+1.5*W+2.5;s(3);const w2=walk(0,W);ok(w2&&me.on&&Math.abs(me.base-F.d.y)<.02&&v.under&&v.under.n==0,'qua cửa vào nhà, có mái che');
+     const w3=walk(W,-W*.3)||1;me.x=F.d.x+W;me.z=F.d.z-W*.5+.45;s(1);
+     const w4=walk(W,W)&&Math.abs(me.base-F.d.y-W)<.05;ok(w4&&!v.under,'đi cầu thang lên tầng trên: cao '+(me.base-F.d.y).toFixed(2));
+     const w5=walk(0,W);me.vx=me.vz=0;dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}));v.cam({yaw:Math.PI/2+0,pitch:.3,dist:7});let top=0;for(let i=0;i<60;i++){v.step(.033);top=Math.max(top,me.y)}dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}));s(10);
+     ok(w5&&!me.on&&top<F.d.y+W+.1&&Math.abs(me.y-v.H(me.x,me.z))<.05,'bước khỏi mép sàn thì rơi xuống đất');
+     const n0=Object.keys(F.d.p).length;v.reFrames();const F2=v.frames.find(f=>f.d.x==F.d.x&&f.d.z==F.d.z);ok(F2&&Object.keys(F2.d.p).length==n0,'lưu rồi mở lại còn đủ '+n0+' mảnh');
+     const sum=()=>G.res.go+G.res.da,b0=sum();v.startGhep('go','do');let n=0;while(v.frames.includes(F2)&&n++<40){const k=Object.keys(F2.d.p)[0];me.x=F2.d.x+W/2;me.z=F2.d.z+W;me.base=F2.d.y;me.on=true;v.aim(null);v.step(.45);const a=v.aimSpot();if(!a)break;v.putPiece()}
+     ok(!v.frames.includes(F2)&&G.res.go==196&&G.res.da==200,'dỡ hết nhà, trả đủ nguyên liệu (trừ 4 gỗ của hai ô mái đã bỏ lúc thử): gỗ '+G.res.go+', đá '+G.res.da);v.endBuild();v.aim(null);return r}"""))
     for n,(js,a) in S.items():
         if want and n not in want: continue
         g.evaluate(js); g.evaluate(ADV,a); shot(g,n)
     if not want or 'phone' in want:
-        m=page(390,780,has_touch=True,is_mobile=True); m.evaluate("document.querySelector('#bPlay').click()"); m.wait_for_timeout(700); m.evaluate(ADV,30); shot(m,'phone')
+        m=page(844,390,has_touch=True,is_mobile=True); m.evaluate("document.querySelector('#bPlay').click()"); m.wait_for_timeout(700); m.evaluate(ADV,30); shot(m,'phone')
+        m.evaluate("()=>{const v=baopaddy;for(const k in v.G.res)v.G.res[k]=90;v.me.x=16;v.me.z=40;v.me.ry=Math.PI;v.cam({yaw:0,pitch:.5,dist:8});v.startGhep('da')}"); m.evaluate(ADV,30); m.touchscreen.tap(422,150); m.evaluate(ADV,1); c=m.evaluate("()=>{const c=baopaddy.ctx();document.querySelector('#act').click();return c&&c.n}"); m.evaluate(ADV,2); m.evaluate("document.querySelector('#pbar [data-p=tuong]').click()"); m.evaluate(ADV,10); print('ok' if m.evaluate("baopaddy.frames.length")==1 else 'SAI','ghép nhà trên điện thoại: chạm rồi bấm Làm ('+str(c)+')'); shot(m,'phone_ghep'); m.evaluate("baopaddy.endBuild()")
         m.evaluate("document.querySelector('#bMenu').click()"); bb=m.evaluate("(b=>{const q=b.getBoundingClientRect();b.click();return q.width>0&&!document.querySelector('#bag').hidden})(document.querySelector('#bBag'))"); print('ok gùi: điện thoại mở bằng nút trong Menu' if bb else 'SAI gùi: điện thoại không mở được')
+        # cầm dọc thì che game, nhắc xoay; bấm nút thì vào toàn màn hình và khóa hướng ngang; cầm ngang thì các nút không đè nhau
+        n=page(390,844,has_touch=True,is_mobile=True); vis="()=>getComputedStyle(document.querySelector('#turn')).display!='none'"; doc=n.evaluate(vis); shot(n,'phone_doc')
+        n.evaluate("()=>{window.LK=[];Element.prototype.requestFullscreen=async()=>{LK.push('full')};screen.orientation.lock=async x=>{LK.push(x)};document.querySelector('#bTurn').click()}"); n.wait_for_timeout(100); lk=n.evaluate("LK.join()")
+        n.set_viewport_size({'width':844,'height':390}); n.wait_for_timeout(200); ng=n.evaluate(vis); n.evaluate("document.querySelector('#bPlay').click()"); n.wait_for_timeout(700); n.evaluate(ADV,10)
+        hit=n.evaluate("""()=>{const bad=[];for(const [W,H] of [[0,0]]){const q=['#info','#quest','#bMenu','#mini','#stick','#act','#jump','#bar'].map(s=>[s,document.querySelector(s).getBoundingClientRect()]);
+          for(const [s,r] of q)if(r.width<8||r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1)bad.push(s+' ra ngoài');
+          for(let i=0;i<q.length;i++)for(let j=i+1;j<q.length;j++){const a=q[i][1],b=q[j][1];if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)bad.push(q[i][0]+' đè '+q[j][0])}}return bad.join(', ')}""")
+        print('ok' if doc and not ng and lk=='full,landscape' and not hit else 'SAI','điện thoại: cầm dọc nhắc xoay ngang, cầm ngang chơi được ['+str([doc,ng,lk,hit])+']')
     print('giây',round(time.time()-t)); b.close()
 print('LỖI' if errs else 'Không có lỗi',list(dict.fromkeys(errs))[:6])

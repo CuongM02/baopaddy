@@ -64,6 +64,7 @@ const touch = matchMedia('(pointer:coarse)').matches;
 export const flora = new T3.Group();
 export const ZERO = new T3.Matrix4().makeScale(0, 0, 0);
 export const cut = new Set(); // id cây đã chặt / đá đã đập (main.js giữ bản lưu)
+export const bare = new Set(); // id cây đã chặt nằm dưới nền nhà tự ghép: không vẽ gốc, không cản đường
 
 // ---------- vật liệu ----------
 const LV = 'attribute vec2 aK;attribute float aP;varying vec2 vK;varying float vP;',
@@ -679,7 +680,7 @@ export function pushOut(x, z, r) {
       for (const s of L) {
         // cây đã chặt còn gốc thấp: vẫn chắn nhưng nhỏ hơn; tre, đá thì hết hẳn
         const st = cut.has(s[3]);
-        if (st && s[4] != 'tree') continue;
+        if (st && (s[4] != 'tree' || bare.has(s[3]))) continue;
         const dx = x - s[0],
           dz = z - s[1],
           d = hypot(dx, dz),
@@ -691,6 +692,16 @@ export function pushOut(x, z, r) {
       }
     }
   return [x, z];
+}
+/** Mọi cây, đá (cả cây đã chặt) có tâm cách (x, z) không quá m. */
+export function solidsNear(x, z, m) {
+  const out = [],
+    q = Math.ceil(m / 8);
+  for (let a = -q; a <= q; a++)
+    for (let b = -q; b <= q; b++)
+      for (const s of SG.get(sk(floor(x / 8) + a, floor(z / 8) + b)) || [])
+        if (hypot(x - s[0], z - s[1]) < m) out.push({ x: s[0], z: s[1], r: s[2], id: s[3], kind: s[4], cut: cut.has(s[3]) });
+  return out;
 }
 /** Vật cản gần nhất thuộc các loại kinds, cách mép không quá maxd. */
 export function nearSolid(x, z, maxd, kinds) {
@@ -1382,7 +1393,14 @@ export function setHole(h) {
   hole = h;
   grassDirty = true;
 }
+/** f(x, z, lề): chỗ có nền nhà tự ghép (frame.js), cỏ hoa bụi rậm không mọc. null là chưa có nhà nào. */
+let floorAt = null;
+export function setFloors(f) {
+  floorAt = f;
+  dirty = true;
+}
 const inHole = (x, z, m) => {
+  if (floorAt && floorAt(x, z, m * 0.4)) return true;
   if (!hole) return false;
   const dx = x - hole.cx,
     dz = z - hole.cz,
@@ -1882,7 +1900,7 @@ export function updateFlora(px, pz, t) {
           const id = L.ids[i];
           // đã chặt: chỉ còn gốc (vẽ ở gần); đang chặt dở: bản sao riêng vẽ thay
           if (cut.has(id)) {
-            if (L.S && d2 < RN2) {
+            if (L.S && d2 < RN2 && !bare.has(id)) {
               const src = L.M.subarray(i * 16, i * 16 + 16);
               for (const m of L.S) m.instanceMatrix.array.set(src, ns * 16);
               ns++;
@@ -1890,7 +1908,7 @@ export function updateFlora(px, pz, t) {
             continue;
           }
           if (held.has(id)) continue;
-        }
+        } else if (floorAt && d2 < 1e4 && floorAt(L.pos[i * 2], L.pos[i * 2 + 1], 0.25)) continue;
         for (let k = 0; k < L.T.length; k++)
           if (d2 < L.T[k].r2) {
             const src = L.M.subarray(i * 16, i * 16 + 16);
