@@ -4,6 +4,7 @@ import { T3, PI, sin, cos, max, abs, sqrt, part, sph, cyl, cone, torus, box, blo
 import { mk, fur, glow } from './materials.js';
 import { FABRIC } from './data.js';
 import { toolSet } from './characters.js';
+import { HY, HR, zs, onFace, SKIN, HAIRC, HAIRS, HAIR0, humanHead } from './hair.js';
 
 const pivot = (x, y, z, ...o) => {
   const g = new T3.Group();
@@ -19,8 +20,12 @@ const lathe = (p, n = 40) =>
 const half = (r) => new T3.SphereGeometry(r, 28, 12, 0, PI * 2, 0, PI / 2);
 const C3 = CLS.cloth;
 
-/* Loài: màu lông chính f, màu sáng l (mõm, bụng), màu đậm d (tai, đốm), kiểu tai, mõm, đuôi. */
+export { SKIN, HAIRC, HAIRS };
+
+/* Loài: màu lông chính f, màu sáng l (mõm, bụng), màu đậm d (tai, đốm), kiểu tai, mõm, đuôi.
+   Người: da lấy từ SKIN theo look.sk, không lông, có tóc, mặc quần, đi giày. */
 export const SPECIES = {
+  nguoi: { n: 'Người', f: SKIN[0], l: SKIN[0], d: '#6b4030', ear: '', snout: '', tail: '', human: 1 },
   capy: { n: 'Capy', f: '#b07a48', l: '#d6a46e', d: '#7d5030', ear: 'tiny', snout: 'capy', tail: '' },
   meo: { n: 'Mèo', f: '#f0a25a', l: '#fff1dc', d: '#c46e2e', ear: 'cat', snout: 'small', tail: 'long' },
   cao: { n: 'Cáo', f: '#e0743a', l: '#fff3e4', d: '#4a2a1c', ear: 'fox', snout: 'fox', tail: 'brush' },
@@ -30,23 +35,19 @@ export const SPECIES = {
   cho: { n: 'Chó', f: '#d9a066', l: '#fff4e2', d: '#8a5a34', ear: 'flop', snout: 'dog', tail: 'curl' },
   cuu: { n: 'Cừu', f: '#f2e2cc', l: '#fffaf0', d: '#6b4a3a', ear: 'flop', snout: 'small', tail: 'puff', wool: 1 },
 };
-export const LOOK0 = { sp: 'capy', hat: 'nonla', top: 'baba', acc: 'trong', c1: 0, c2: 1, c3: 2 };
+export const LOOK0 = { sp: 'nguoi', hat: 'nonla', top: 'baba', acc: 'trong', c1: 0, c2: 1, c3: 2, hair: HAIR0, hc: 0, sk: 0 };
 
-// đầu là elip tâm (0, HY, 0), bán kính HR. zs: mặt trước của đầu tại (x, y).
-const HY = 0.3,
-  HR = [0.34, 0.3, 0.3];
-const zs = (x, y) => HR[2] * sqrt(max(0, 1 - (x / HR[0]) ** 2 - ((y - HY) / HR[1]) ** 2));
-const onFace = (x, y, dz = 0) => [x, y, zs(x, y) + dz];
-
-function eyes(L, s = 1) {
+// dz, fz: độ lún và độ dẹt của mắt (mặt người nhẵn, không có lông che nên mắt lún sâu và dẹt hơn)
+function eyes(L, s = 1, dz = 0.004, fz = 0.42) {
   for (const o of [1, -1]) {
     const x = o * 0.135 * s,
       y = 0.315,
-      p = onFace(x, y, 0.004);
+      p = onFace(x, y, dz),
+      e = 0.082 * fz - 0.0024; // mặt trước của tròng mắt, tính từ tâm
     L.push(
-      part(sph(0.082, 20, 14), '#23160f', p, [0, o * 0.38, 0], [0.8, 1.1, 0.42]),
-      part(sph(0.028, 10, 8), '#ffffff', [p[0] - o * 0.022, p[1] + 0.036, p[2] + 0.032]),
-      part(sph(0.013, 8, 6), '#ffffff', [p[0] + o * 0.024, p[1] - 0.032, p[2] + 0.03]),
+      part(sph(0.082, 20, 14), '#23160f', p, [0, o * 0.38, 0], [0.8, 1.1, fz]),
+      part(sph(0.028, 10, 8), '#ffffff', [p[0] - o * 0.022, p[1] + 0.036, p[2] + e], undefined, [1, 1, fz / 0.42]),
+      part(sph(0.013, 8, 6), '#ffffff', [p[0] + o * 0.024, p[1] - 0.032, p[2] + e - 0.002], undefined, [1, 1, fz / 0.42]),
       part(sph(0.058, 14, 10), '#f39aa6', onFace(o * 0.215, 0.205, 0.012), [0, o * 0.62, 0], [1, 0.62, 0.3]),
     );
   }
@@ -257,7 +258,7 @@ function topParts(look, sp) {
   void sp;
   return L;
 }
-function hatParts(look) {
+function hatParts(look, human) {
   const c = FABRIC[look.c3] || FABRIC[2],
     c2 = FABRIC[look.c2] || FABRIC[1],
     L = [];
@@ -273,18 +274,27 @@ function hatParts(look) {
         L.push(
           part(
             limbTube(
-              [
-                [o * 0.3, 0.57, 0.02],
-                [o * 0.32, 0.35, 0.1],
-                [o * 0.2, 0.13, 0.2],
-                [0, 0.1, 0.25],
-              ],
+              // quai nón: thú có mõm thì vòng trước mõm; người thì vòng xuống dưới cằm, sát mang tai
+              human
+                ? [
+                    [o * 0.3, 0.57, 0.02],
+                    [o * 0.338, 0.36, 0.03],
+                    [o * 0.27, 0.14, 0.09],
+                    [o * 0.1, 0.045, 0.14],
+                    [0, 0.035, 0.145],
+                  ]
+                : [
+                    [o * 0.3, 0.57, 0.02],
+                    [o * 0.32, 0.35, 0.1],
+                    [o * 0.2, 0.13, 0.2],
+                    [0, 0.1, 0.25],
+                  ],
               0.009,
               0.009,
               12,
               5,
             ),
-            '#c43d63',
+            human && HAIRS[look.hair]?.nam ? '#7a4a2e' : '#c43d63',
             undefined,
             undefined,
             undefined,
@@ -372,7 +382,8 @@ function accParts(look) {
  */
 export function chibi(look = LOOK0, opt = {}) {
   look = { ...LOOK0, ...look };
-  const sp = SPECIES[look.sp] || SPECIES.capy,
+  const sp0 = SPECIES[look.sp] || SPECIES.capy,
+    sp = sp0.human ? { ...sp0, f: SKIN[look.sk] || SKIN[0], l: SKIN[look.sk] || SKIN[0] } : sp0, // người: tay theo màu da
     root = new T3.Group(),
     body = new T3.Group();
   root.add(body);
@@ -387,23 +398,27 @@ export function chibi(look = LOOK0, opt = {}) {
   const head = pivot(0, 0.6, 0.01),
     prims = [[[0, HY, 0], HR, sp.f]],
     face = [];
-  snout(sp, prims, face);
-  if (sp.wool)
-    for (let i = 0; i < 7; i++)
-      prims.push([[sin(i * 0.9) * 0.16, 0.55 + (i % 2) * 0.03, cos(i * 0.9) * 0.12 - 0.06], [0.13, 0.11, 0.13], sp.l]);
-  const hg = blob(prims, {
-    k: 0.08,
-    res: opt.res || 38,
-    post: sp.patch
-      ? (c, x, y, z) => {
-          // gấu trúc: mảng đen quanh mắt
-          const e = Math.hypot((Math.abs(x) - 0.14) * 1.1, (y - 0.3) * 0.9, z - 0.25);
-          if (e < 0.085 && z > 0.15) c.set(sp.d);
-        }
-      : undefined,
-  });
-  head.add(opt.flat ? mk([part(hg, null, [0, 0, 0], [0, 0, 0], [1, 1, 1], CLS.plain)]) : fur(hg, sp.wool ? 0.035 : 0.022, 90, 0.18));
-  eyes(face);
+  if (sp.human) humanHead(look, opt, head, face);
+  else {
+    snout(sp, prims, face);
+    if (sp.wool)
+      for (let i = 0; i < 7; i++)
+        prims.push([[sin(i * 0.9) * 0.16, 0.55 + (i % 2) * 0.03, cos(i * 0.9) * 0.12 - 0.06], [0.13, 0.11, 0.13], sp.l]);
+    const hg = blob(prims, {
+      k: 0.08,
+      res: opt.res || 38,
+      post: sp.patch
+        ? (c, x, y, z) => {
+            // gấu trúc: mảng đen quanh mắt
+            const e = Math.hypot((Math.abs(x) - 0.14) * 1.1, (y - 0.3) * 0.9, z - 0.25);
+            if (e < 0.085 && z > 0.15) c.set(sp.d);
+          }
+        : undefined,
+    });
+    head.add(opt.flat ? mk([part(hg, null, [0, 0, 0], [0, 0, 0], [1, 1, 1], CLS.plain)]) : fur(hg, sp.wool ? 0.035 : 0.022, 90, 0.18));
+  }
+  if (sp.human) eyes(face, 1, -0.012, 0.3);
+  else eyes(face);
   ears(sp, face);
   if (look.acc == 'kinh')
     for (const o of [1, -1])
@@ -411,7 +426,10 @@ export function chibi(look = LOOK0, opt = {}) {
         part(torus(0.075, 0.009, 6, 24), '#3b2115', onFace(o * 0.135, 0.31, 0.03), [0, o * 0.38, 0]),
         part(cyl(0.007, 0.007, 0.07, 5), '#3b2115', [o * 0.0, 0.33, zs(0, 0.33) + 0.03], [0, 0, PI / 2]),
       );
-  face.push(...hatParts(look));
+  const hat = hatParts(look, sp.human);
+  // mũ len của người đội cao hơn một chút cho khỏi che mắt (thú có tai nhô lên nên giữ nguyên)
+  if (sp.human && look.hat == 'mulen') for (const h of hat) h.p = [h.p[0], h.p[1] + 0.05, h.p[2] - 0.015];
+  face.push(...hat);
   head.add(mk(face));
   body.add(head);
   // tay chân ngắn
@@ -421,7 +439,7 @@ export function chibi(look = LOOK0, opt = {}) {
       mk([
         look.top == 'vay' ? part(sph(0.08, 14, 10), c1, [s * 0.02, -0.03, 0], undefined, undefined, C3) : part(cyl(0.068, 0.072, 0.16, 16), c1, [s * 0.02, -0.07, 0], [0, 0, s * 0.18], undefined, C3),
         part(sph(0.072, 16, 12), sp.f, [s * 0.04, -0.19, 0.01]),
-        part(sph(0.07, 16, 12), sp.f, [s * 0.0, 0, 0], undefined, [0.6, 0.6, 0.6]),
+        part(sph(0.07, 16, 12), sp.human ? c1 : sp.f, [s * 0.0, 0, 0], undefined, [0.6, 0.6, 0.6], sp.human ? C3 : undefined),
       ]),
     );
     return g;
@@ -431,7 +449,14 @@ export function chibi(look = LOOK0, opt = {}) {
       s * 0.11,
       0.22,
       0,
-      mk([part(cyl(0.075, 0.085, 0.16, 14), sp.f, [0, -0.08, 0]), part(sph(0.095, 16, 12), sp.d, [0, -0.17, 0.035], undefined, [1, 0.55, 1.25])]),
+      sp.human
+        ? // người: ống quần vải sẫm, giày nâu tròn đế kem
+          mk([
+            part(cyl(0.078, 0.088, 0.16, 14), '#2f3445', [0, -0.08, 0], undefined, undefined, C3),
+            part(sph(0.092, 16, 12), '#7a4a2e', [0, -0.17, 0.04], undefined, [1, 0.58, 1.3]),
+            part(torus(0.08, 0.014, 6, 24), '#efe2c8', [0, -0.198, 0.04], [PI / 2, 0, 0], [1, 1.32, 1]),
+          ])
+        : mk([part(cyl(0.075, 0.085, 0.16, 14), sp.f, [0, -0.08, 0]), part(sph(0.095, 16, 12), sp.d, [0, -0.17, 0.035], undefined, [1, 0.55, 1.25])]),
     );
   const aL = arm(-1),
     aR = arm(1),

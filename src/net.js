@@ -15,7 +15,7 @@
 //   full, ver              phòng đã đủ người / khác phiên bản
 import { Peer } from 'peerjs';
 
-export const PROTO = 1, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
+export const PROTO = 2, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
   MAXP = 8; // tối đa người trong một phòng, kể cả chủ phòng
 const PRE = 'capyvalley-', // tiền tố mã phòng trên máy chủ PeerJS dùng chung
   ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', // bỏ chữ dễ nhầm: I L O 0 1
@@ -42,7 +42,7 @@ function server() {
 // Chỉ chép những trường biết trước: tin từ máy khác có thể là bất cứ gì
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
 const cleanS = (d) => ({ t: 's', ts: num(d.ts), x: num(d.x), y: num(d.y), z: num(d.z), r: num(d.r), v: num(d.v), f: num(d.f) | 0, k: num(d.k) | 0 });
-const LOOKK = ['sp', 'hat', 'top', 'acc', 'c1', 'c2', 'c3'];
+const LOOKK = ['sp', 'hat', 'top', 'acc', 'c1', 'c2', 'c3', 'hair', 'hc', 'sk'];
 const cleanL = (l) => Object.fromEntries(LOOKK.filter((k) => l && (typeof l[k] == 'string' || typeof l[k] == 'number')).map((k) => [k, String(l[k]).slice(0, 12)]));
 export const cleanN = (n) =>
   String(n || '')

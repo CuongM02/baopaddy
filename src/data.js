@@ -573,7 +573,7 @@ export const VIL = [
     likes: ['tuyet', 'trahoa', 'sua', 'flan', 'banhsen'],
     hates: ['xr'],
     teach: ['trahoa', 'nhada', 'mulen'],
-    hi: 'Brrr, lạnh ghê! Mình là Sương, cũng là capy nè. Lên tới tận đây là giỏi lắm đó.',
+    hi: 'Brrr, lạnh ghê! Mình là Sương, một bạn capy sợ lạnh nè. Lên tới tận đây là giỏi lắm đó.',
     lines: [
       'Hoa tuyết nở giữa băng, pha trà thơm lạ lắm.',
       'Mũ len đội lên là hết lạnh tai.',

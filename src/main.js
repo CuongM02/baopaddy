@@ -58,7 +58,7 @@ import {
   FURN,
 } from './data.js';
 import { room, furn, WALLH } from './home.js';
-import { chibi, quad, crow, building, ghostOf, SPECIES, LOOK0 } from './folk.js';
+import { chibi, quad, crow, building, ghostOf, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
 import { U, PAL, vm, glow, litterMat, mk, setFur } from './materials.js';
 import { cropGeo, soilG, debris, pathG, lantern } from './crops.js';
 import { buffalo, hen, duck, rabbit, deer, RIDEY } from './characters.js';
@@ -1615,8 +1615,9 @@ $('#bBuild').onclick = buildKey;
 /* tủ đồ */
 function ward() {
   const L = G.look,
+    nam = !!HAIRS[L.hair]?.nam,
     btn = (key, v, label, on) => `<button class="${on ? 'on' : ''}" data-w="${key}:${v}">${label}</button>`,
-    sw = (key) => FABRIC.map((c, i) => `<button class="sw ${L[key] == i ? 'on' : ''}" style="background:${c}" data-w="${key}:${i}" aria-label="Màu ${i + 1}"></button>`).join(''),
+    sw = (key, P = FABRIC) => P.map((c, i) => `<button class="sw ${L[key] == i ? 'on' : ''}" style="background:${c}" data-w="${key}:${i}" aria-label="Màu ${i + 1}"></button>`).join(''),
     part_ = (p) =>
       Object.entries(WEAR)
         .filter(([, w]) => w.part == p)
@@ -1626,6 +1627,13 @@ function ward() {
     `<h3>Loài</h3><div class="chips">${Object.entries(SPECIES)
       .map(([k, s]) => btn('sp', k, s.n, L.sp == k))
       .join('')}</div>` +
+    (SPECIES[L.sp]?.human
+      ? `<h3>Nam hay nữ</h3><div class="chips">${btn('hair', nam ? L.hair : 'gon', 'Nam', nam)}${btn('hair', nam ? 'ngan' : L.hair, 'Nữ', !nam)}</div>` +
+        `<h3>Kiểu tóc</h3><div class="chips">${Object.entries(HAIRS)
+          .filter(([, h]) => !!h.nam == nam)
+          .map(([k, h]) => btn('hair', k, h.n, L.hair == k))
+          .join('')}</div><h3>Màu tóc</h3><div class="chips">${sw('hc', HAIRC)}</div><h3>Màu da</h3><div class="chips">${sw('sk', SKIN)}</div>`
+      : '') +
     `<h3>Nón</h3><div class="chips">${part_('hat')}</div><h3>Màu nón</h3><div class="chips">${sw('c3')}</div>` +
     `<h3>Áo</h3><div class="chips">${part_('top')}</div><h3>Màu áo</h3><div class="chips">${sw('c1')}</div>` +
     `<h3>Phụ kiện</h3><div class="chips">${part_('acc')}</div><h3>Màu viền, khăn</h3><div class="chips">${sw('c2')}</div>` +
@@ -1636,7 +1644,7 @@ $('#wardL').onclick = (e) => {
   const b = e.target.closest('[data-w]');
   if (!b) return;
   const [key, v] = b.dataset.w.split(':');
-  G.look[key] = /^c\d$/.test(key) ? +v : v;
+  G.look[key] = /^(c\d|hc|sk)$/.test(key) ? +v : v;
   rebuildHero();
   SFX.pet();
   const y = $('#ward>div').scrollTop;
@@ -1679,7 +1687,7 @@ function bag() {
     return `<button class="slot bar ${i == sel ? 'on' : ''} ${i >= NT && !c ? 'zero' : ''}" data-b="${i}" title="${t.n}">${t.ic}<s>${i + 1}</s>${c !== '' ? `<i>${c}</i>` : ''}</button>`;
   }).join('');
   const sp = SPECIES[G.look.sp] || SPECIES.capy;
-  $('#bagMe').innerHTML = `${sp.n} của bạn<small>${G.coin} xu · ngày ${G.day} · ${Object.values(G.res).reduce((a, b) => a + b, 0)} nguyên liệu</small>`;
+  $('#bagMe').innerHTML = `${sp.human ? 'Bạn' : sp.n + ' của bạn'}<small>${G.coin} xu · ngày ${G.day} · ${Object.values(G.res).reduce((a, b) => a + b, 0)} nguyên liệu</small>`;
   $('#bag').hidden = false;
 }
 $('#bagTabs').onclick = (e) => {
@@ -4404,12 +4412,18 @@ const coop = makeCoop({
   warp: warpTo,
   toast: (s, n, ic) => toast(s, n, ic),
 });
+/** Bộ đồ đọc từ bản lưu: thêm trường mới. Bản lưu từ trước khi có nhân vật người (chưa có kiểu tóc): capy mặc định thành người, loài khác giữ nguyên. */
+function fixLook(l) {
+  const o = { ...LOOK0, ...l };
+  if (l && !('hair' in l) && o.sp == 'capy') o.sp = 'nguoi';
+  return o;
+}
 function setup(s) {
   const f = fresh(); // bộ mặc định riêng: Object.assign bên dưới sẽ ghi đè lên G, không đụng tới f
   G = Object.assign(fresh(), s || {});
   G.seed = { ...f.seed, ...G.seed };
   G.res = { ...f.res, ...G.res };
-  G.look = { ...LOOK0, ...G.look };
+  G.look = fixLook(G.look);
   for (const w of WEAR0) if (!G.wear.includes(w)) G.wear.push(w);
   if (build) endBuild();
   if (inside) leaveRoom();
@@ -4548,6 +4562,11 @@ window.baopaddy = window.vuon = {
   learn,
   known,
   rebuildHero,
+  get hero() {
+    return hero;
+  },
+  fixLook,
+  HAIRS,
   coop,
   get build() {
     return build;

@@ -1,6 +1,6 @@
 # Baopaddy
 
-Game nông trại và khám phá 3D thư giãn trên trình duyệt: một chú capybara đội nón lá, mảnh vườn nhỏ và cả thung lũng vùng cao với sáu ngôi làng.
+Game nông trại và khám phá 3D thư giãn trên trình duyệt: một bạn nhỏ đội nón lá (hoặc capy, mèo, cáo... tùy bạn chọn), mảnh vườn nhỏ và cả thung lũng vùng cao với sáu ngôi làng.
 
 **Chơi ngay:** https://cuongm02.github.io/baopaddy/ (Chrome hoặc Edge trên máy tính chạy đẹp nhất, điện thoại cũng chơi được)
 

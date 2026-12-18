@@ -1,6 +1,6 @@
 # Baopaddy
 
-Game nông trại và khám phá 3D thư giãn chạy trên trình duyệt (phát triển từ bản Vườn Capy). Three.js r160, JavaScript thuần (ES modules), Vite. Chữ trong game là tiếng Việt. Người chơi là chú capybara đội nón lá.
+Game nông trại và khám phá 3D thư giãn chạy trên trình duyệt (phát triển từ bản Vườn Capy). Three.js r160, JavaScript thuần (ES modules), Vite. Chữ trong game là tiếng Việt. Người chơi mặc định là một bạn nhỏ (người, chibi) đội nón lá; trong tủ đồ đổi được sang capy và các loài thú khác.
 
 Mục tiêu hình ảnh: chi tiết, ấm, gần các game cozy 3D trên PC, nhưng nhân vật và bối cảnh là thiết kế riêng (vùng cao Việt Nam). Không sao chép nhân vật, tên hay logo của game khác.
 
@@ -26,7 +26,8 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 | `src/flora.js` | Cây cỏ theo vùng với LOD theo khoảng cách, cỏ và hoa quanh người chơi, va chạm `pushOut`/`nearSolid`, quà thiên nhiên `forage`; cây bị chặt: bản sao `treeProxy` (khoét vết rìu `carve`, đổ), gốc cây còn lại `L.S` |
 | `src/rocks.js` | Đá bị đập: `cracker(hình, ma trận)` làm bản sao để khắc vết nứt theo từng nhát (`hit`), vỡ theo đúng vết nứt thành mảnh có mặt vỡ (`shatter`), mảnh rơi lăn rồi chìm (`stepShards`) |
 | `src/world.js` | Trời, núi xa, ao, nhà, lửa trại, vật cản `col` trong vườn nhà |
-| `src/folk.js` | Nhân vật chibi `chibi(look)` cho người chơi và dân làng (8 loài `SPECIES`, nón, áo, phụ kiện, màu vải), thú nuôi `quad` (có lợn `lon`), quạ `crow`, mô hình công trình `building(k)` (cả 7 kiểu nhà mới; cánh cối xay ở `userData.spin`), hình mờ `ghostOf` |
+| `src/folk.js` | Nhân vật chibi `chibi(look)` cho người chơi và dân làng (người và 8 loài thú `SPECIES`; nón, áo, phụ kiện, màu vải), thú nuôi `quad` (có lợn `lon`), quạ `crow`, mô hình công trình `building(k)` (cả 7 kiểu nhà mới; cánh cối xay ở `userData.spin`), hình mờ `ghostOf` |
+| `src/hair.js` | Đầu người `humanHead`: 23 kiểu tóc nam nữ `HAIRS`, màu tóc `HAIRC`, màu da `SKIN`, mặt, lông mày |
 | `src/characters.js` | Trâu, gà, vịt, thỏ, hươu; bộ dụng cụ cầm tay `toolSet` |
 | `src/crops.js` | Cây trồng 4 giai đoạn, luống đất, đá, gỗ, gạch lát, đèn lồng |
 | `src/materials.js` | Shader, bảng màu bốn mùa `PAL`, lông `fur()`, uniform chung `U` |
@@ -65,6 +66,9 @@ Sau mỗi thay đổi về hình hoặc luật chơi: chạy `npm run single && 
 - Trong nhà: biến `inside` (không lưu). Khi lưu, `G.p` là chỗ cửa ngoài. Đồ trong từng nhà ở `G.rooms['home' hoặc ô gốc]`, đồ chưa đặt ở `G.furn`. Dỡ nhà thì đồ về lại `G.furn`. Thêm logic ngoài trời mới thì nhớ bỏ qua khi `inside` (bơi, sương mù, thú cưng, mưa).
 - Góc nhìn thứ nhất (`fpv`, phím V, không lưu): máy quay ở mắt capy (gốc + 1 m), nhìn theo hướng ngược `yaw` nên vòng di chuyển giữ nguyên; `fpPitch` dương là cúi xuống. `fpOn` là đang dùng thật (gùi, tủ đồ mở thì quay lại máy quay thường). Khi `fpOn`: ẩn capy, `me.ry` theo hướng nhìn (E làm đúng thứ đang nhìn), `U.pd = -1` để tắt khoét lá gần máy quay (`CLEAR` trong materials.js), trong nhà hiện đủ bốn tường và trần ván `ceiling()`. Test bật bằng `cam({fp: 1, fpPitch})`.
 - Cưỡi trâu: lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m, nên gốc capy nâng 1,55 m. Đổi mô hình trâu hay capy thì đo lại (test kiểm độ cao 1,45–1,7).
+- Nhân vật người (`sp: 'nguoi'`, mặc định trong `LOOK0`): đầu và tóc là MỘT khối `blob` trong `humanHead` (hair.js), mép tóc là chỗ khối tóc trồi ra khỏi khối đầu, màu ở mép được kéo gọn trong `post`. Tóc cạo sát (`shave`) gần trùng da đầu nên mép tóc vẽ theo `o.mask`. Mắt người lún sâu và dẹt hơn thú (`eyes(face, 1, -0.012, 0.3)`), không thì nhìn ngang mắt lồi ra như cái đĩa. Quai nón lá của người vòng dưới cằm (`hatParts(look, human)`).
+- Kiểu tóc: mỗi kiểu một mục trong `HAIRS` (hair.js), `f(o)` ghép từ các hàm có sẵn của `kitOf`: khối nền `back`/`full`/`nape`/`shave`, mái `fringe`, phần rời `tail`, `long`, `braid`, `curls`, `tie`. Nam hay nữ do kiểu tóc quyết định (`nam: 1`), không có trường giới tính. Mũ ôm đầu làm tóc chọc thủng: xem `o.tight` (mũ len) và `o.cap` (mũ len, mũ rơm), thêm kiểu mới phải xem ảnh với cả mũ len, mũ rơm, nón lá rồi sửa số kiểu trong test.py. Khóa kiểu tóc tối đa 12 chữ (`cleanL` cắt).
+- Bộ đồ có `hair`, `hc`, `sk`: thêm trường bộ đồ mới thì sửa cả `LOOKK` trong net.js, `cleanLook` trong mates.js và tăng `PROTO`. Bản lưu cũ chưa có `hair` mà là capy thì `fixLook` đổi thành người.
 - Thanh dụng cụ 1–9: `sel` là ô đang cầm, `-1` là tay không. Người bấm số hoặc bấm ô thì gọi `choose(i)`: bấm lại đúng ô đang cầm là cất đi. Code thì gọi `pick(i)` (vượt hai đầu thì vòng lại), còn `pick(null)` là tay không. Trong `ctx()`, tay không cho `it = null`: vẫn nói chuyện, vuốt ve, nhặt, hái được, nhưng không múc nước.
 - Gùi (Tab): nhân vật bên trái, đồ bên phải, 9 ô phím tắt 1–9 ở dưới cùng.
 - Làng: sửa bố cục trong `vplan.js`. Nhà, ruộng, chuồng... có nền phẳng `pads`, độ cao `o.h`; ao và suối có mặt nước riêng thấp hơn nền làng 0,3 m (ao `o.ws`, suối lấy mẫu mỗi mét `o.sp`, nước tự chảy từ đầu cao xuống đầu thấp), vẽ bằng `waterMat` trong village.js; game hỏi mặt nước đó qua `pondAt(x, z)` (câu cá, múc nước, bản đồ). Đừng khoét xuống tận `WL`: làng ở cao sẽ thành hố sâu vài mét. Hàng rào chuồng chừa cổng rộng 2 m ở mặt trước (`rectSegs`) hoặc quanh góc `gate` (`roundSegs`), va chạm theo đúng các đoạn rào. Dân làng có `at:'v:<làng>'` đứng ở `V.folk` theo thứ tự trong `VIL`. Thú làng có `p.vil`, không đặt tên lại được.

@@ -3,7 +3,7 @@
 // vẽ trễ một chút (DELAY) để luôn có hai mốc mà nội suy cho mượt. Đường truyền ở net.js.
 import { $, PI, sin, cos, abs, min, hypot, lerp, sm, V } from './kit.js';
 import { ITEMS, WEAR, FABRIC, IC } from './data.js';
-import { chibi, SPECIES, LOOK0 } from './folk.js';
+import { chibi, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
 import { buffalo, RIDEY } from './characters.js';
 import { biomeAt, BIOMES, villageNear } from './terrain.js';
 import { makeNet, cleanCode, cleanN, MAXP, localPeer } from './net.js';
@@ -31,10 +31,11 @@ export function cleanLook(l) {
   if (!l) return o;
   if (own(SPECIES, l.sp)) o.sp = l.sp;
   for (const p of ['hat', 'top', 'acc']) if (own(WEAR, l[p]) && WEAR[l[p]].part == p) o[p] = l[p];
-  for (const c of ['c1', 'c2', 'c3']) {
+  for (const [c, P] of [['c1', FABRIC], ['c2', FABRIC], ['c3', FABRIC], ['hc', HAIRC], ['sk', SKIN]]) {
     const v = +l[c];
-    if (Number.isInteger(v) && v >= 0 && v < FABRIC.length) o[c] = v;
+    if (Number.isInteger(v) && v >= 0 && v < P.length) o[c] = v;
   }
+  if (own(HAIRS, l.hair)) o.hair = l.hair;
   return o;
 }
 
@@ -83,7 +84,7 @@ export function makeCoop(o) {
       tags.append(tag);
       m = { k, n: '', l: null, av: null, buf: null, tag, snaps: [], off: null, ph: 0, bph: 0, sw: 0, tool: -1, s: null };
       mates.set(k, m);
-      if (!old) say('Bạn mới vào phòng', q.n || 'Một bạn capy');
+      if (!old) say('Bạn mới vào phòng', q.n || 'Một bạn mới');
     }
     relook(k, q);
     ui();
@@ -374,7 +375,7 @@ export function makeCoop(o) {
     let n = myName();
     if (!n) {
       const st = o.st();
-      n = (SPECIES[st.G.look.sp] || SPECIES.capy).n + ' ' + (10 + Math.floor(Math.random() * 90));
+      n = (SPECIES[st.G.look.sp]?.human ? 'Bạn' : (SPECIES[st.G.look.sp] || SPECIES.capy).n) + ' ' + (10 + Math.floor(Math.random() * 90));
       $('#coopName').value = n;
     }
     try {

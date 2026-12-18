@@ -127,11 +127,11 @@ try:
     # 9. bản đồ: chấm của bạn
     ok(A.evaluate("baopaddy.coop.pins().length")==1,'chấm bạn trên bản đồ')
     # 10. đổi đồ: Mít đội mũ rơm
-    A.evaluate("()=>{const v=baopaddy;v.G.look.hat='rom';v.rebuildHero()}")
-    ok(until(B,"baopaddy.coop.mates.get(0)?.l.hat=='rom'",4000,A,B),'Xoài thấy Mít đổi mũ rơm')
+    A.evaluate("()=>{const v=baopaddy;Object.assign(v.G.look,{sp:'nguoi',hat:'rom',hair:'bim',hc:3,sk:2});v.rebuildHero()}")
+    ok(until(B,"(l=>l&&l.hat=='rom'&&l.sp=='nguoi'&&l.hair=='bim'&&l.hc==3&&l.sk==2)(baopaddy.coop.mates.get(0)?.l)",4000,A,B),'Xoài thấy Mít là người tóc hai bím, đổi mũ rơm')
     # 10b. tin lạ: bộ đồ không có thật ('constructor', '__proto__') thì về mặc định, game không hỏng
-    B.evaluate("baopaddy.coop.net.send({t:'l',n:'<b>Xoài</b>',l:{sp:'constructor',hat:'__proto__',top:'toString',c1:'99'}})")
-    ok(until(A,"baopaddy.coop.mates.get(1)?.n=='<b>Xoài</b>'",4000,A,B) and A.evaluate("(m=>m.l.sp=='capy'&&m.l.hat=='nonla'&&m.l.c1==0&&m.tag.textContent=='<b>Xoài</b>'&&!m.tag.querySelector('b'))(baopaddy.coop.mates.get(1))"),'tin bộ đồ lạ bị lọc, tên hiện đúng chữ')
+    B.evaluate("baopaddy.coop.net.send({t:'l',n:'<b>Xoài</b>',l:{sp:'constructor',hat:'__proto__',top:'toString',c1:'99',hair:'__proto__',hc:'-1',sk:'1.5'}})")
+    ok(until(A,"baopaddy.coop.mates.get(1)?.n=='<b>Xoài</b>'",4000,A,B) and A.evaluate("(m=>m.l.sp=='nguoi'&&m.l.hat=='nonla'&&m.l.c1==0&&m.l.hair=='gon'&&m.l.hc==0&&m.l.sk==0&&m.tag.textContent=='<b>Xoài</b>'&&!m.tag.querySelector('b'))(baopaddy.coop.mates.get(1))"),'tin bộ đồ lạ bị lọc, tên hiện đúng chữ')
     B.evaluate("baopaddy.coop.net.send({t:'l',n:'Xoài',l:baopaddy.G.look})")
     ok(until(A,"baopaddy.coop.mates.get(1)?.l.sp=='meo'",4000,A,B),'Xoài lại là mèo')
     # 11. vào nhà: bạn ẩn đi; mình trong nhà thì không thấy ai ngoài trời
