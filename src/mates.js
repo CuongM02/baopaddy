@@ -46,7 +46,8 @@ export function makeCoop(o) {
     mates = new Map(), // số -> bạn
     tags = document.createElement('div');
   tags.id = 'tags';
-  $('#hud').append(tags);
+  // đặt đầu tiên trong #hud: khung giờ, xu, nút, bản đồ nhỏ vẽ sau nên che lên bảng tên, không bị tên đè
+  $('#hud').prepend(tags);
   let msg = '',
     bad = false,
     sentT = 0,

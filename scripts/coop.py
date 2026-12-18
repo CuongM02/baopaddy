@@ -101,6 +101,10 @@ try:
     ok(m and m['bufy'] is not None and abs(m['bufy'])<.12,'trâu của Mít đứng trên mặt đất, Mít ngồi trên lưng: lệch '+str(m and m['bufy'] is not None and round(m['bufy'],3)))
     beside(B,a,side=2.6,dist=7,pitch=.16); pump(400,A,B)
     shot(B,'ride')
+    # bảng tên đi qua chỗ khung giờ, xu thì phải nằm dưới khung (không đè lên)
+    top=B.evaluate("""()=>{const t=[...document.querySelectorAll('.tag')].find(e=>!e.hidden);if(!t)return 'không có bảng tên';const r=document.querySelector('#coin').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      t.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;const i=document.querySelector('#info');i.style.pointerEvents=t.style.pointerEvents='auto';const e=document.elementFromPoint(x,y);i.style.pointerEvents=t.style.pointerEvents='';return e&&e.closest('#info')?'khung xu':e&&e.closest('.tag')?'bảng tên':(e&&(e.id||e.tagName))}""")
+    ok(top=='khung xu','bảng tên của Mít đi qua khung xu thì nằm dưới khung: trên cùng là '+str(top))
     # 7. Xoài bấm "Đến chỗ bạn" trong bảng Chơi cùng
     A.evaluate("()=>{const v=baopaddy;v.ride();v.me.x=-30;v.me.z=60;v.me.ry=1;for(let i=0;i<4;i++)v.step(.05)}"); pump(600,A,B)
     B.evaluate("()=>{baopaddy.coop.open();for(let i=0;i<3;i++)baopaddy.step(.05)}")
