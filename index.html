@@ -24,9 +24,7 @@
         <button id="bMenu" class="pn" aria-expanded="false">Menu</button>
         <div id="btns">
           <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn" title="Tủ đồ (O)">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn" title="Sổ tay khám phá (J)">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
-          ><button id="bCoop" class="pn" title="Chơi cùng bạn bè (P)">Chơi cùng</button
-          ><button id="bSeason" class="pn">Đổi mùa</button><button id="bGfx" class="pn">Đồ họa</button
-          ><button id="bSound" class="pn" aria-pressed="true">Tắt tiếng</button><button id="bView" class="pn">Góc nhìn</button><button id="bHelp" class="pn">Trợ giúp</button>
+          ><button id="bView" class="pn">Góc nhìn</button><button id="bSet" class="pn" title="Cài đặt (Esc)">Cài đặt</button>
         </div>
       </div>
       <div id="side"><canvas id="mini" title="Bấm để mở bản đồ (M)"></canvas><div id="where" class="pn"></div></div>
@@ -62,6 +60,14 @@
         <div class="end"><button class="big" id="bSell">Bán nông sản</button><button data-x>Đóng</button></div>
       </div>
     </div>
+    <div id="set" class="dlg" hidden>
+      <div>
+        <h2>Cài đặt</h2>
+        <div class="two"><button id="bCoop" data-x>Chơi cùng</button><button id="bHelp" data-x>Trợ giúp</button></div>
+        <div id="setL"></div>
+        <div class="end"><button class="big" data-x>Chơi tiếp</button></div>
+      </div>
+    </div>
     <div id="help" class="dlg" hidden>
       <div>
         <h2>Cách chơi</h2>
@@ -82,10 +88,12 @@
           <dd>Chọn dụng cụ, hạt giống.</dd>
           <dt>Tab, B, J, M, O, C</dt>
           <dd>Gùi đồ, xây dựng (trong nhà là bày nội thất), sổ tay, bản đồ, tủ đồ, chế tạo (đứng cạnh bàn chế tạo). Bấm lại phím để đóng.</dd>
+          <dt>Esc</dt>
+          <dd>Mở Cài đặt: chơi cùng, trợ giúp, âm thanh, đồ họa, đổi mùa. Đang mở bảng nào thì Esc đóng bảng đó.</dd>
           <dt>V</dt>
           <dd>Đổi góc nhìn: máy quay sau lưng hoặc nhìn bằng mắt nhân vật. Kéo chuột để nhìn quanh.</dd>
           <dt>Nguyên liệu</dt>
-          <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt. Mỗi vùng có loại riêng, xem trong Gùi (I).</dd>
+          <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt. Mỗi vùng có loại riêng, xem trong Gùi (phím Tab).</dd>
           <dt>Công thức</dt>
           <dd>Món nấu, bánh nướng, quần áo, công trình đều có công thức. Học từ 8 người dân làng khi thân hơn (trò chuyện mỗi ngày, tặng món họ thích) hoặc mua ở sạp.</dd>
           <dt>Xây dựng</dt>

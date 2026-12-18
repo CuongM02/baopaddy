@@ -32,9 +32,7 @@ import {
   CLS,
 } from './kit.js';
 import {
-  sv,
   IC,
-  CR,
   heart,
   CROPS,
   ITEMS,
@@ -940,15 +938,7 @@ function bump(e) {
   }
   ui();
 }
-$('#bGfx').onclick = () => {
-  autoQ = false;
-  setQuality((ql + 1) % QUALITY.length);
-  toast('Đồ họa', QUALITY[ql].n, IC.lamp);
-  try {
-    localStorage.setItem('baopaddy-gfx', ql);
-  } catch {}
-};
-const DLG = ['#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop'];
+const DLG = ['#set', '#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop'];
 const modal = () => DLG.some((d) => !$(d).hidden);
 
 /* ---------- nguyên liệu và công thức ---------- */
@@ -1086,16 +1076,35 @@ document.querySelectorAll('.dlg').forEach(
       if (e.target == d || e.target.closest('[data-x]')) d.hidden = true;
     }),
 );
+/* cài đặt (Esc): chơi cùng, trợ giúp, âm thanh, đồ họa, đổi mùa. Nút Chơi cùng và Trợ giúp có data-x nên tự đóng bảng này */
+function settings() {
+  const row = (h, k, names, at) => `<h3>${h}</h3><div class="chips">${names.map((n, i) => `<button data-s="${k}:${i}" class="${i == at ? 'on' : ''}" aria-pressed="${i == at}">${n}</button>`).join('')}</div>`;
+  $('#setL').innerHTML =
+    row('Âm thanh', 'snd', ['Bật', 'Tắt'], audioState.on ? 0 : 1) +
+    row('Đồ họa', 'gfx', QUALITY.map((q) => q.n), ql) +
+    row('Đổi mùa', 'sea', SEA.map((s) => s[0].toUpperCase() + s.slice(1)), G.sea);
+  $('#set').hidden = false;
+}
+$('#setL').onclick = (e) => {
+  const b = e.target.closest('[data-s]');
+  if (!b) return;
+  const [k, v] = b.dataset.s.split(':');
+  if (k == 'snd') audioState.on = v == 0;
+  if (k == 'sea') {
+    G.sea = +v;
+    ui();
+  }
+  if (k == 'gfx') {
+    autoQ = false; // tự chọn rồi thì game không tự hạ mức nữa
+    setQuality(+v);
+    try {
+      localStorage.setItem('baopaddy-gfx', ql);
+    } catch {}
+  }
+  settings();
+};
+$('#bSet').onclick = settings;
 $('#bHelp').onclick = () => ($('#help').hidden = false);
-$('#bSound').onclick = (e) => {
-  audioState.on = !audioState.on;
-  e.target.textContent = audioState.on ? 'Tắt tiếng' : 'Bật tiếng';
-};
-$('#bSeason').onclick = () => {
-  G.sea = (G.sea + 1) % 4;
-  toast('Chuyển mùa', 'Mùa ' + SEA[G.sea], [CR.bao, CR.lua, CR.bi, CR.den].map(sv)[G.sea]);
-  ui();
-};
 
 /* bàn chế tạo: may quần áo, làm đồ dùng */
 function recipeRow(k, btn, have) {
@@ -2966,10 +2975,15 @@ function toggleView() {
 addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.code == 'Escape') {
-    if (build && !modal()) endBuild();
-    if (furnish && !modal()) endFurn();
-    document.querySelectorAll('.dlg').forEach((d) => (d.hidden = true));
-    $('#talk').hidden = true;
+    // đang mở gì thì đóng cái đó; đang xây, bày đồ thì thôi; không có gì thì mở cài đặt
+    if (e.repeat) return;
+    if (modal() || !$('#talk').hidden) {
+      document.querySelectorAll('.dlg').forEach((d) => (d.hidden = true));
+      $('#talk').hidden = true;
+    } else if (build || furnish) {
+      if (build) endBuild();
+      if (furnish) endFurn();
+    } else settings();
     return;
   }
   if (e.code == 'KeyM' && !$('#map').hidden) {

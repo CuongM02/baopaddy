@@ -121,8 +121,9 @@ canvas#c {
   padding: 0 14px;
   font-size: 15px;
 }
-/* máy tính đã có phím B (xây) và C (chế tạo, hoặc E ở bàn chế tạo) nên ẩn hai nút;
+/* máy tính đã có phím Tab (gùi), B (xây), C (chế tạo, hoặc E ở bàn chế tạo), V (góc nhìn) nên ẩn các nút này;
    máy cảm ứng không có bàn phím thì vẫn giữ, trên điện thoại chúng nằm trong Menu */
+body:not(.tc) #bBag,
 body:not(.tc) #bBuild,
 body:not(.tc) #bCraft,
 body:not(.tc) #bView {
@@ -512,6 +513,11 @@ body:not(.tc) #bView {
   opacity: 0.35;
   cursor: default;
 }
+.dlg .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
 .dlg .end {
   display: flex;
   gap: 10px;
@@ -790,7 +796,7 @@ button.card {
     border-radius: 22px 22px 0 0;
   }
 }
-/* điện thoại dọc: 8 nút không vừa một cột, gom vào nút Menu */
+/* điện thoại dọc: các nút không vừa một hàng, gom vào nút Menu */
 #bMenu {
   display: none;
   height: 44px;
