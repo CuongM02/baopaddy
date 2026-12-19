@@ -66,6 +66,11 @@ export const ZERO = new T3.Matrix4().makeScale(0, 0, 0);
 export const cut = new Set(); // id cây đã chặt / đá đã đập (main.js giữ bản lưu)
 export const bare = new Set(); // id cây đã chặt nằm dưới nền nhà tự ghép: không vẽ gốc, không cản đường
 export const away = new Set(); // id cây, đá nằm dưới nhà của bạn chơi cùng: tạm coi như không có, bạn đi thì hiện lại
+export const dug = new Set(); // id cây đã đào cả gốc: không còn gì, không mọc lại
+export const young = new Map(); // id cây đã chặt đang mọc lại -> cỡ so với lúc đủ lớn (0 tới 1), main.js tính theo ngày
+export const TALL = 0.8; // từ cỡ này cây non coi như cây thật: chắn đường, chặt được
+/** Cây, đá còn nguyên (hoặc đã mọc lại đủ cao). */
+const grown = (id) => !cut.has(id) || (young.get(id) || 0) >= TALL;
 
 // ---------- vật liệu ----------
 const LV = 'attribute vec2 aK;attribute float aP;varying vec2 vK;varying float vP;',
@@ -679,10 +684,10 @@ export function pushOut(x, z, r) {
       const L = SG.get(sk(ci + a, cj + b));
       if (!L) continue;
       for (const s of L) {
-        // cây đã chặt còn gốc thấp: vẫn chắn nhưng nhỏ hơn; tre, đá thì hết hẳn
+        // cây đã chặt còn gốc thấp: vẫn chắn nhưng nhỏ hơn; tre, đá, gốc đã đào thì hết hẳn
         if (away.has(s[3])) continue;
-        const st = cut.has(s[3]);
-        if (st && (s[4] != 'tree' || bare.has(s[3]))) continue;
+        const st = !grown(s[3]);
+        if (st && (s[4] != 'tree' || bare.has(s[3]) || dug.has(s[3]))) continue;
         const dx = x - s[0],
           dz = z - s[1],
           d = hypot(dx, dz),
@@ -702,8 +707,27 @@ export function solidsNear(x, z, m) {
   for (let a = -q; a <= q; a++)
     for (let b = -q; b <= q; b++)
       for (const s of SG.get(sk(floor(x / 8) + a, floor(z / 8) + b)) || [])
-        if (hypot(x - s[0], z - s[1]) < m) out.push({ x: s[0], z: s[1], r: s[2], id: s[3], kind: s[4], cut: cut.has(s[3]) });
+        if (hypot(x - s[0], z - s[1]) < m) out.push({ x: s[0], z: s[1], r: s[2], id: s[3], kind: s[4], cut: !grown(s[3]) });
   return out;
+}
+/** Gốc cây, gốc tre gần nhất còn trong đất (kể cả đã nhú chồi), cách mép không quá maxd. */
+export function nearStump(x, z, maxd) {
+  let best = null,
+    bd = maxd;
+  const ci = floor(x / 8),
+    cj = floor(z / 8);
+  for (let a = -1; a < 2; a++)
+    for (let b = -1; b < 2; b++)
+      for (const s of SG.get(sk(ci + a, cj + b)) || []) {
+        const id = s[3];
+        if (grown(id) || dug.has(id) || bare.has(id) || away.has(id) || (s[4] != 'tree' && s[4] != 'bamboo')) continue;
+        const d = hypot(x - s[0], z - s[1]) - 0.3;
+        if (d < bd) {
+          bd = d;
+          best = { x: s[0], z: s[1], r: 0.3, id, kind: s[4], sp: s[5] };
+        }
+      }
+  return best;
 }
 /** Vật cản gần nhất thuộc các loại kinds, cách mép không quá maxd. */
 export function nearSolid(x, z, maxd, kinds) {
@@ -714,7 +738,7 @@ export function nearSolid(x, z, maxd, kinds) {
   for (let a = -1; a < 2; a++)
     for (let b = -1; b < 2; b++)
       for (const s of SG.get(sk(ci + a, cj + b)) || []) {
-        if (cut.has(s[3]) || away.has(s[3]) || !kinds.includes(s[4])) continue;
+        if (!grown(s[3]) || away.has(s[3]) || !kinds.includes(s[4])) continue;
         const d = hypot(x - s[0], z - s[1]) - s[2];
         if (d < bd) {
           bd = d;
@@ -727,6 +751,11 @@ export function nearSolid(x, z, maxd, kinds) {
 // ---------- cây bị chặt: gốc còn lại, vết rìu, bản sao để đổ ----------
 export const CUTY = 0.5; // độ cao vết chặt, theo toạ độ gốc của cây (nhân p.sc ra mét)
 export const held = new Set(); // cây đang chặt dở: lớp chung không vẽ, bản sao riêng vẽ thay
+/** Loài và chỗ của một cây hay tảng đá chặt được: { k (loài), x, z }. */
+export const plantAt = (id) => {
+  const e = IDX.get(id);
+  return e ? e[0].list[e[1]] : null;
+};
 const CLIP = new Map();
 /** Bỏ thuộc tính theo cây (instanced) và chỉ số, để thành dãy tam giác rời. */
 export function soup(g) {
@@ -1021,6 +1050,48 @@ export function solidSrc(id) {
   const [L, i] = e;
   return { g: L.T[0].meshes[0].geometry, m: new T3.Matrix4().fromArray(L.M, i * 16), p: L.list[i] };
 }
+/** Thu nhỏ ma trận 16 số theo k, giữ nguyên chỗ đứng. */
+function shrink(a, k) {
+  for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) a[j] *= k;
+  return a;
+}
+/** Bản sao gốc cây (kèm chồi non nếu đã nhú) để đào lên: root đặt đúng mặt đất ở gốc. */
+export function stumpCopy(id) {
+  const e = IDX.get(id);
+  if (!e || !e[0].S) return null;
+  const [L, i] = e,
+    p = L.list[i],
+    y = young.get(id),
+    root = new T3.Group(),
+    inner = new T3.Group(),
+    used = [],
+    m = new T3.Matrix4().fromArray(L.M, i * 16),
+    one = (g, im, m) => {
+      if (g.userData.busy) used.push(g);
+      const o = new T3.InstancedMesh(g, im.material, 1);
+      o.setMatrixAt(0, m);
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      inner.add(o);
+    };
+  root.add(inner);
+  root.position.set(p.x, p.y, p.z);
+  inner.position.set(-p.x, -p.y, -p.z);
+  for (const im of L.S) one(im.geometry, im, m);
+  if (y) {
+    const s = m.clone();
+    shrink(s.elements, y);
+    for (const im of L.T[0].meshes) one(shareGeo(im.geometry, im.geometry, i), im, s);
+  }
+  return {
+    root,
+    p,
+    release() {
+      for (const g of used) g.userData.busy = false;
+      used.length = 0;
+    },
+  };
+}
 /**
  * Bản sao riêng của một cây ở đúng chỗ, đúng dáng: root quay quanh điểm cắt (rung, đổ).
  * mark(a, k) khắc vết rìu hướng a (góc thế giới); fell() bỏ phần gốc (lớp vẽ gốc cây lo), chỉ còn thân ngọn;
@@ -1030,13 +1101,15 @@ export function treeProxy(id) {
   const e = IDX.get(id);
   if (!e) return null;
   const [L, i] = e,
-    p = L.list[i],
+    y = young.get(id) || 1, // cây mọc lại chưa hết cỡ
+    p = { ...L.list[i], sc: L.list[i].sc * y },
     m = new T3.Matrix4().fromArray(L.M, i * 16),
     root = new T3.Group(),
     inner = new T3.Group(),
     used = [],
     own = [],
     bands = [];
+  shrink(m.elements, y);
   root.add(inner);
   root.position.set(p.x, p.y + CUTY * p.sc, p.z);
   inner.position.copy(root.position).negate();
@@ -1390,6 +1463,10 @@ const tileBlock = new Set(),
   tkey = (x, z) => (floor(x / T + 0.5) + 999) * 4000 + floor(z / T + 0.5) + 999;
 /** main.js báo ô đất nào đang có đồ để ẩn cỏ trên ô đó. */
 /** Vùng không mọc cỏ, hoa: căn phòng đang ở trong. h = { cx, cz, a, hw, hd } hoặc null. */
+/** Ụ đất đang đào: [x, z, bán kính], cỏ không mọc lên trong đó. */
+export const pits = [];
+export const grassRedo = () => (grassDirty = true);
+const inPit = (x, z) => pits.length && pits.some((p) => hypot(p[0] - x, p[1] - z) < p[2]);
 let hole = null;
 export function setHole(h) {
   hole = h;
@@ -1523,7 +1600,7 @@ function rebuildGrass(px, pz) {
         dz = z - pz;
       if (dx * dx + dz * dz > R0 * R0) continue;
       const gi = floor(clamp(z + HALF + 0.5, 0, GN - 1)) * GN + floor(clamp(x + HALF + 0.5, 0, GN - 1));
-      if (hsh(i, j, 3) >= GD[gi] * q || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.3)) continue;
+      if (hsh(i, j, 3) >= GD[gi] * q || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.3) || inPit(x, z)) continue;
       const ty = GT[gi],
         s = (0.75 + hsh(i, j, 4) * 0.55) * GSC[ty],
         sy = s * (0.8 + hsh(i, j, 5) * 0.5),
@@ -1628,7 +1705,7 @@ function rebuildFlowers(px, pz) {
         dz = z - pz;
       if (dx * dx + dz * dz > R0 * R0) continue;
       const gi = floor(clamp(z + HALF + 0.5, 0, GN - 1)) * GN + floor(clamp(x + HALF + 0.5, 0, GN - 1));
-      if (hsh(i, j, 13) >= FD[gi] * min(1, grassQ + 0.3) || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.8)) continue;
+      if (hsh(i, j, 13) >= FD[gi] * min(1, grassQ + 0.3) || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.8) || inPit(x, z)) continue;
       const pal = FPAL[GT[gi] % 10],
         s = 0.8 + hsh(i, j, 14) * 0.6,
         r = hsh(i, j, 15) * 6.28;
@@ -1885,6 +1962,7 @@ let lx = 1e9,
   lz = 1e9,
   dirty = true;
 export const floraDirty = () => (dirty = true);
+const YM = new Float32Array(16);
 export function updateFlora(px, pz, t) {
   const mv = hypot(px - lx, pz - lz);
   if (mv > 5 || dirty) {
@@ -1898,22 +1976,27 @@ export function updateFlora(px, pz, t) {
         const dx = L.pos[i * 2] - px,
           dz = L.pos[i * 2 + 1] - pz,
           d2 = dx * dx + dz * dz;
+        let src = null;
         if (L.cuttable) {
           const id = L.ids[i];
-          // đã chặt: chỉ còn gốc (vẽ ở gần); đang chặt dở: bản sao riêng vẽ thay
+          // đang chặt, đang đào dở: bản sao riêng vẽ thay
+          if (held.has(id) || away.has(id)) continue;
+          // đã chặt: còn gốc (vẽ ở gần), vài ngày sau có cây non mọc lên từ gốc
           if (cut.has(id)) {
-            if (L.S && d2 < RN2 && !bare.has(id)) {
-              const src = L.M.subarray(i * 16, i * 16 + 16);
+            if (bare.has(id) || dug.has(id)) continue;
+            const y = young.get(id) || 0;
+            src = L.M.subarray(i * 16, i * 16 + 16);
+            if (L.S && d2 < RN2 && y < TALL) {
               for (const m of L.S) m.instanceMatrix.array.set(src, ns * 16);
               ns++;
             }
-            continue;
+            if (!y) continue;
+            src = (YM.set(src), shrink(YM, y));
           }
-          if (held.has(id) || away.has(id)) continue;
         } else if (floorAt && d2 < 1e4 && floorAt(L.pos[i * 2], L.pos[i * 2 + 1], 0.25)) continue;
         for (let k = 0; k < L.T.length; k++)
           if (d2 < L.T[k].r2) {
-            const src = L.M.subarray(i * 16, i * 16 + 16);
+            src ||= L.M.subarray(i * 16, i * 16 + 16);
             for (const m of L.T[k].meshes) m.instanceMatrix.array.set(src, c[k] * 16);
             c[k]++;
             break;

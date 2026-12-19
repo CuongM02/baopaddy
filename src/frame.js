@@ -337,9 +337,9 @@ function spawnItem(F, it) {
 const near = (F, x, z, m = 0) => hypot(x - F.d.x, z - F.d.z) < F.rad + m;
 const cellOf = (lx, lz) => [Math.round(lx / S), Math.round(lz / S)];
 /** Điểm (x, z) có nằm trên nền nhà tự ghép không, nới ra m mét. */
-export function covers(x, z, m = 0) {
+export function covers(x, z, m = 0, mine = false) {
   for (const F of frames) {
-    if (!near(F, x, z, m)) continue;
+    if ((mine && F.own) || !near(F, x, z, m)) continue;
     const [lx, lz] = toL(F, x, z),
       [a0, b0] = cellOf(lx - m, lz - m),
       [a1, b1] = cellOf(lx + m, lz + m);

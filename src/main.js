@@ -114,7 +114,12 @@ import {
   held as treeHeld,
   CUTY,
   solidSrc,
+  plantAt,
+  nearStump,
+  dug,
+  young,
 } from './flora.js';
+import { digger, stepStumps, clearStumps, stumpsOut } from './stumps.js';
 import { cracker, stepShards, shardCount } from './rocks.js';
 import { makeCoop } from './mates.js';
 import { frames, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW, ghosts, hushed, setHush, buried, setPal, unpack } from './frame.js';
@@ -161,7 +166,7 @@ const fresh = () => ({
   st: [], // nhà tự ghép từng mảnh (cách ghi: đầu tệp frame.js)
   py: null, // độ cao bàn chân lúc lưu (đang đứng trên tầng mấy của nhà tự ghép)
   nid: 1,
-  cut: {}, // id cây/đá đã lấy -> ngày lấy
+  cut: {}, // id cây/đá đã lấy -> ngày lấy (cây có phần lẻ theo giờ); -1 là đã đào cả gốc, không mọc lại
   idv: 3, // kiểu id cây (3: theo ô lưới trên bản đồ 720 m)
   fg: {}, // id quà đã nhặt -> ngày nhặt
   seen: {}, // vùng đã tới
@@ -446,6 +451,7 @@ const free = (k) => {
     hypot(x - POND[0], z - POND[1]) > PR + 1.1 &&
     col.every((c) => hypot(c[0] - x, c[1] - z) > c[2] + 0.35) &&
     !nearSolid(x, z, 0.35, SOLIDS) &&
+    !nearStump(x, z, 0.35) &&
     !fordAt(x, z)
   );
 };
@@ -1893,6 +1899,7 @@ function placeSpot() {
     i0 = Math.round(cx / T - (w - 1) / 2),
     j0 = Math.round(cz / T - (d - 1) / 2);
   let ok = true,
+    stump = false,
     lo = 99,
     hi = -99;
   for (let a = 0; a < w; a++)
@@ -1902,11 +1909,12 @@ function placeSpot() {
       lo = min(lo, y);
       hi = max(hi, y);
       if (G.tiles[k] || !free(k)) ok = false;
+      if (nearStump((i0 + a) * T, (j0 + b) * T, 0.35)) stump = true;
       if (hypot((i0 + a) * T - me.x, (j0 + b) * T - me.z) < 0.5) ok = false;
     }
   if (w * d > 1 && hi - lo > 0.7) ok = false;
   const afford = G.seed[build.k] > 0 || enough(BUILD[build.k].need);
-  return { i0, j0, w, d, ok: ok && afford, afford, cx: (i0 + (w - 1) / 2) * T, cz: (j0 + (d - 1) / 2) * T, y: (lo + hi) / 2 };
+  return { i0, j0, w, d, ok: ok && afford, afford, stump, cx: (i0 + (w - 1) / 2) * T, cz: (j0 + (d - 1) / 2) * T, y: (lo + hi) / 2 };
 }
 function place() {
   const p = placeSpot(),
@@ -2534,7 +2542,7 @@ function ctx() {
   }
   if (build) {
     const p = placeSpot();
-    return { n: p.ok ? 'Xây ' + BUILD[build.k].n.toLowerCase() : p.afford ? 'Chỗ này không xây được' : 'Thiếu nguyên liệu', f: place, alt: { n: 'Xoay', f: rotB }, build: 1 };
+    return { n: p.ok ? 'Xây ' + BUILD[build.k].n.toLowerCase() : !p.afford ? 'Thiếu nguyên liệu' : p.stump ? 'Vướng gốc cây, đào lên đã' : 'Chỗ này không xây được', f: place, alt: { n: 'Xoay', f: rotB }, build: 1 };
   }
   if (me.ride) return { n: 'Xuống trâu', f: dismount, alt: { n: 'Xuống trâu', f: dismount } };
   if (me.sit)
@@ -2650,6 +2658,19 @@ function ctx() {
         }
       : { n: 'Hết nước, ra ao hay hồ múc', tile: 1, f: SFX.no };
   if (it == 'hoe') {
+    const s = !t && nearStump(fx, fz, 0.8);
+    if (s) {
+      const c = digs.get(s.id);
+      return {
+        n: (s.kind == 'bamboo' ? 'Đào gốc tre' : 'Đào gốc cây') + (c ? ` (${c.n}/${c.need})` : ''),
+        chop: 'goc:' + s.id,
+        f: () => {
+          me.ry = atan2(s.x - me.x, s.z - me.z);
+          swing(() => digStump(s));
+          me.act.chop = 'goc:' + s.id; // giữ E thì đào tiếp gốc này
+        },
+      };
+    }
     if (!t && free(k))
       return {
         n: 'Cuốc đất',
@@ -2736,6 +2757,7 @@ function ctx() {
         },
       };
     }
+    if (!t && nearStump(fx, fz, 0.8)) return { n: 'Đào gốc phải dùng cuốc', f: SFX.no };
     return null;
   }
   if (it == 'pick') {
@@ -2834,10 +2856,13 @@ function setMode(a, m) {
   float(a.x, a.y + 0.9, a.z, m == 'theo' ? 'Đi nào!' : 'Gâu! Để em trông vườn');
   lastCtx = '';
 }
-/** Chặt cây hoặc đập đá ngoài hoang dã: biến mất vài ngày rồi mọc lại. quiet: cây đổ đã có hiệu ứng riêng. */
+/** Giờ trong game tính bằng ngày, hai số lẻ. */
+const clock = () => Math.round((G.day + G.h / 24) * 100) / 100;
+/** Chặt cây hoặc đập đá ngoài hoang dã: đá vài ngày sau có lại, cây mọc lại dần từ gốc. quiet: cây đổ đã có hiệu ứng riêng. */
 function take(s, n, res, quiet) {
-  G.cut[s.id] = G.day;
+  G.cut[s.id] = res == 'da' ? G.day : clock();
   cut.add(s.id);
+  young.delete(s.id);
   floraDirty();
   G.res[res] += n;
   if (!quiet) SFX.chop();
@@ -2920,6 +2945,102 @@ function fell(c) {
     hg = H(s.x + sin(a) * L, s.z + cos(a) * L) - y0;
   falls.push({ p, s, a, L, y0, ax: V(cos(a), 0, -sin(a)), th: 0.03, om: 0.2, max: Math.acos(clamp((hg + rc) / L, 0.03, 0.75)), hit: 0, t: 0, sink: (cr * 2 + 0.8) * q.sc, dust: 0 });
   SFX.creak();
+}
+/* ---------- cây mọc lại từ gốc, đào gốc lấy thêm gỗ ---------- */
+const SPROUT = 0.5, // ngày, từ lúc chặt tới lúc nhú chồi
+  GROW = 4; // ngày, từ lúc chặt tới lúc cây lớn như cũ
+let grewAt = -1; // giờ đã tính lần cuối
+/** Có ruộng, đường, công trình của mình trên ô này thì cây không mọc đè lên. */
+const built = (x, z) => {
+  const t = G.tiles[Math.round(x / T) + ',' + Math.round(z / T)];
+  return !!t && t.t != 'weed' && t.t != 'log' && t.t != 'rock';
+};
+/** Tính lại cỡ các cây đang mọc, trả đá về chỗ cũ sau 3 ngày. Gọi mỗi giờ trong game và khi sang ngày. */
+function regrow() {
+  const now = clock();
+  let ch = false;
+  grewAt = floor(G.h);
+  for (const key in G.cut) {
+    const id = +key,
+      at = G.cut[key],
+      p = plantAt(id);
+    if (at < 0 || !p || treeHeld.has(id)) continue; // đã đào gốc, hoặc đang chặt, đang đào dở
+    const age = now - at,
+      rock = p.k == 'rock';
+    if (age < (rock ? 3 : SPROUT)) continue;
+    const mine = built(p.x, p.z) || covers(p.x, p.z, 0.9, true);
+    if (mine || covers(p.x, p.z, 0.9)) {
+      // dưới nhà, ruộng của mình thì ngừng mọc, dỡ đi rồi mới tính lại từ đầu; nhà bạn chơi cùng thì chờ bạn đi
+      if (mine && !rock) {
+        G.cut[key] = now;
+        young.delete(id);
+      }
+      continue;
+    }
+    ch = true;
+    if (rock || age >= GROW) {
+      delete G.cut[key];
+      cut.delete(id);
+      young.delete(id);
+    } else young.set(id, lerp(0.2, 1, (age - SPROUT) / (GROW - SPROUT)));
+  }
+  if (ch) floraDirty();
+}
+const digs = new Map(), // id → gốc đang đào dở
+  SOIL = ['#7a4526', '#6b3a1f', '#a5683a', '#4a2817'],
+  puff = (x, y, z, n) => burst(x, y, z, SOIL, n, 1.6, 1.4);
+/** Một nhát cuốc vào gốc cây: đất tơi ra, gốc nhô dần; đủ nhát thì bật cả rễ. */
+function digStump(s) {
+  let c = digs.get(s.id);
+  if (!c) {
+    const d = digger(s.id, scene);
+    if (!d) return;
+    treeHeld.add(s.id);
+    floraDirty();
+    c = { s, d, n: 0, need: s.kind == 'bamboo' ? 2 : d.p.sc > 1.3 ? 4 : 3, t: 0, w: 0, a: 0 };
+    digs.set(s.id, c);
+  }
+  c.n++;
+  c.t = 0;
+  c.w = 1;
+  c.a = atan2(s.x - me.x, s.z - me.z);
+  c.d.hit(c.n / c.need);
+  SFX.dig();
+  const r = c.d.p.sc * 0.5;
+  burst(s.x - sin(c.a) * r, H(s.x, s.z) + 0.15, s.z - cos(c.a) * r, SOIL, 12, 2.2, 1.5);
+  if (c.n < c.need) return;
+  // nhát cuối: cả gốc lẫn rễ bật lên, cây này hết mọc lại
+  digs.delete(s.id);
+  treeHeld.delete(s.id);
+  G.cut[s.id] = -1;
+  dug.add(s.id);
+  young.delete(s.id);
+  floraDirty();
+  c.d.root.quaternion.identity();
+  c.d.pop(c.a);
+  SFX.uproot();
+  puff(s.x, H(s.x, s.z) + 0.2, s.z, 22);
+  const res = s.kind == 'bamboo' ? 'tre' : 'go',
+    n = res == 'tre' ? 1 : 2;
+  G.res[res] += n;
+  float(s.x, H(s.x, s.z) + 1.5, s.z, `+${n} ${MATS[res].n.toLowerCase()}`);
+  ui();
+}
+function stepDigs(dt) {
+  for (const [id, c] of digs) {
+    c.t += dt;
+    c.w = max(0, c.w - dt * 3);
+    AX.set(cos(c.a), 0, -sin(c.a));
+    c.d.root.quaternion.setFromAxisAngle(AX, 0.07 * c.w * c.w * sin(c.t * 30) + 0.05 * (c.n / c.need));
+    // bỏ dở lâu hoặc đi xa thì gốc nằm lại như cũ
+    if (c.t > 30 || hypot(me.x - c.s.x, me.z - c.s.z) > 40) {
+      c.d.free();
+      treeHeld.delete(id);
+      digs.delete(id);
+      floraDirty();
+    }
+  }
+  stepStumps(dt, puff, (x, z, r) => covers(x, z, r) || [0, 1, 2, 3, 4].some((i) => built(x + (i && i < 3 ? (i * 2 - 3) * r * 0.7 : 0), z + (i > 2 ? (i * 2 - 7) * r * 0.7 : 0))));
 }
 /* ---------- đập đá: nhiều nhát, vết nứt toả ra từ chỗ cuốc bổ, nhát cuối vỡ thành mảnh rồi chìm ---------- */
 const smash = new Map(); // id tảng đá, hoặc 'tile:i,j' cho đá trong vườn → hòn đang đập dở
@@ -3223,8 +3344,8 @@ function sleep(tent) {
   $('#fade').textContent = 'Chúc ngủ ngon…';
   $('#fade').style.opacity = 1;
   setTimeout(() => {
-    nextDay();
     G.h = 6.4;
+    nextDay();
     for (const k in G.tiles) {
       const t = G.tiles[k];
       if (t.c && t.w > 0) {
@@ -3259,14 +3380,8 @@ function nextDay() {
   G.day++;
   if ((G.day - 1) % 3 == 0) G.sea = (G.sea + 1) % 4;
   G.wx = Math.random() < (G.sea == 1 ? 0.35 : 0.25) ? 1 : 0;
-  // cây mọc lại sau 3 ngày, quà rừng sau 2 ngày
-  for (const id in G.cut)
-    if (G.day - G.cut[id] >= 3) {
-      const t = solidSrc(+id); // dưới nền nhà tự ghép thì không mọc lại
-      if (t && covers(t.p.x, t.p.z, 0.9)) continue;
-      delete G.cut[id];
-      cut.delete(+id);
-    }
+  // đá có lại sau 3 ngày, cây lớn dần trong 4 ngày, quà rừng sau 2 ngày
+  regrow();
   floraDirty();
   for (const f of forage)
     if (!f.on && G.day - (G.fg[f.id] ?? -9) >= 2 && !covers(f.x, f.z, 0.3)) {
@@ -4174,6 +4289,7 @@ function step(dt) {
       G.h -= 24;
       nextDay();
     }
+    if (floor(G.h) != grewAt) regrow();
   }
   /* capy */
   let ix = 0,
@@ -4446,6 +4562,7 @@ function step(dt) {
   stepFolk(dt, v);
   stepCrows(dt, go);
   stepTrees(dt);
+  stepDigs(dt);
   stepSmash(dt);
   ducks.forEach((d, i) => {
     const a = tt * 0.16 - i * 0.24,
@@ -4884,9 +5001,16 @@ function setup(s) {
     G.idv = 3;
   }
   cut.clear();
-  for (const id in G.cut) cut.add(+id);
+  dug.clear();
+  young.clear();
+  for (const c of digs.values()) c.d.free();
+  for (const id of digs.keys()) treeHeld.delete(id);
+  digs.clear();
+  clearStumps();
+  for (const id in G.cut) cut.add(+id), G.cut[id] < 0 && dug.add(+id);
   for (const f of forage) setForage(f, !(f.id in G.fg)), (f.mask = false);
   loadFrames(scene, G.st, () => G.tiles);
+  regrow();
   floraDirty();
   // bạn thú: tên và chỗ ở đã đổi
   for (const p of pets) {
@@ -4988,6 +5112,12 @@ window.baopaddy = window.vuon = {
   draw,
   bufA,
   nearSolid,
+  nearStump,
+  young,
+  dug,
+  digs,
+  stumpsOut,
+  regrow,
   chops,
   falls,
   smash,

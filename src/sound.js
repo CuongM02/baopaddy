@@ -79,6 +79,12 @@ export const SFX = {
     tone(150, 0.9, 0.05, 'sawtooth', 95);
     [0.1, 0.32, 0.55].forEach((t) => setTimeout(() => noise(0.06, 0.5, 1400), t * 1000));
   },
+  uproot() {
+    // rễ đứt phựt rồi gốc cây bật khỏi đất
+    [0, 0.07, 0.16].forEach((t) => setTimeout(() => noise(0.05, 0.6, 1100), t * 1000));
+    tone(110, 0.3, 0.26, 'sine', 48);
+    noise(0.35, 0.7, 420);
+  },
   thud() {
     // thân cây chạm đất: tiếng ầm trầm và lá xào xạc
     tone(75, 0.55, 0.32, 'sine', 38);
