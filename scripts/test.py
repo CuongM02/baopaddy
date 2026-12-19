@@ -223,7 +223,7 @@ with sync_playwright() as p:
      const at=(x,z,ry)=>{[me.x,me.z]=v.toW(x,z);me.ry=ry+v.inside.a;me.vx=me.vz=0;s(1)};
      me.x=M.x+Math.sin(M.a)*5;me.z=M.z+Math.cos(M.a)*5;v.cam({yaw:M.a,pitch:.3,dist:7});s(2);kd('KeyW',1);let n=0;for(;n<60&&!+document.querySelector('#fade').style.opacity;n++)s(1);kd('KeyW',0);await zz(800);s(2);
      ok(v.inside&&v.inside.cave&&me.y<-80&&G.cave.seen,'đi thẳng vào cửa hang: sau '+(n*.05).toFixed(1)+' giây, sâu '+Math.round(me.y)+' m');
-     v.save();ok(Math.hypot(G.p[0]-M.x,G.p[1]-M.z)<4,'lưu lúc trong hang thì lần sau đứng trước cửa hang');
+     ok(!v.fall.visible,'trong hang không có lá rơi, tuyết rơi');v.save();ok(Math.hypot(G.p[0]-M.x,G.p[1]-M.z)<4,'lưu lúc trong hang thì lần sau đứng trước cửa hang');
      const N=v.NODES.find(q=>q.k=='pha'),p0=G.res.pha||0;v.pick(null);at(N.x+1,N.z,-Math.PI/2);const c0=say(v.ctx());v.pick(3);const c1=say(v.ctx());v.act();s(12);const c2=say(v.ctx());kd('KeyE',1);for(n=0;n<80&&N.on;n++)s(1);kd('KeyE',0);s(12);
      ok(/cuốc chim/.test(c0)&&c1=='Đập pha lê'&&/1\/3/.test(c2)&&!N.on&&G.res.pha>p0,'đập pha lê nhiều nhát: '+c0+' / '+c2+', +'+(G.res.pha-p0));
      const Q=v.NODES.find(q=>q.k=='nam');at(Q.x,Q.z+.8,Math.PI);const c3=say(v.ctx()),m0=G.prod.namsang||0;v.act();s(12);ok(c3=='Hái nấm sáng'&&G.prod.namsang==m0+1&&!Q.on,c3);

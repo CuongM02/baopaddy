@@ -122,6 +122,7 @@ import {
   sown,
   PID,
   BID,
+  PALS,
   SPARE,
   solidsNear,
   addTree,
@@ -5261,6 +5262,7 @@ function step(dt) {
     const q = (under || (G.sea == 1 && i % 4) ? 0 : snowy ? fallN : bare ? 0 : 1) * sm(1.5, 3.5, pv.distanceTo(cam.position));
     fall.setMatrixAt(i, M4.compose(pv, Q.setFromEuler(E), cp.set(q, q, q)));
   }
+  fall.visible = !(inside && inside.cave); // trong hang không có lá rơi, tuyết rơi
   fall.instanceMatrix.needsUpdate = true;
   rain.visible = wet > 0.05 && !snowy && !inside && !under;
   if (rain.visible) {
@@ -5634,9 +5636,11 @@ const palName = (id) => {
 };
 /** Cây bạn bè tự trồng: ngoài đất hoang thì luôn hiện, quanh nhà thì chỉ hiện khi ghé vườn bạn đó. Chỗ mình đã có gì rồi thì thôi. */
 function palGrove(all) {
-  const want = new Map();
-  for (const m of coop ? coop.mates.values() : [])
-    for (const [key, q] of m.Y.tr) if ((hypot(q.x, q.z) > HOMER || (yard && yard.k == m.k)) && !(yard ? 0 : built(q.x, q.z)) && !covers(q.x, q.z, 0.5)) want.set(m.k + '/' + key, q);
+  const want = new Map(),
+    here = (m) => (yard && yard.k == m.k ? 1 : 0);
+  // cả phòng hiện nhiều nhất PALS cây, kẻo chiếm mất chỗ của cây mình trồng; đang ghé vườn ai thì cây người đó được xếp trước
+  for (const m of coop ? [...coop.mates.values()].sort((a, b) => here(b) - here(a)) : [])
+    for (const [key, q] of m.Y.tr) if (want.size < PALS && (hypot(q.x, q.z) > HOMER || (yard && yard.k == m.k)) && !(yard ? 0 : built(q.x, q.z)) && !covers(q.x, q.z, 0.5)) want.set(m.k + '/' + key, q);
   for (const [key, e] of grove)
     if (all || want.get(key) !== e.q) {
       grove.delete(key);
@@ -5873,6 +5877,7 @@ window.baopaddy = window.vuon = {
   },
   land,
   visit,
+  fall,
   enterCave,
   leaveCave,
   MOUTH,
@@ -5886,7 +5891,7 @@ window.baopaddy = window.vuon = {
   STALLS,
   haveX,
   giveX,
-  grove: () => [...grove],
+  grove: (up) => (up && palGrove(), [...grove]),
   packYard: () => packYard(G, stage, young),
   startPlant,
   dug,

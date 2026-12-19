@@ -71,7 +71,7 @@ export const young = new Map(); // id cây đã chặt đang mọc lại -> cỡ
 export const PID = 1e9; // id cây người chơi tự trồng bắt đầu từ đây, không trùng cây có sẵn
 export const SPARE = 200; // trồng được nhiều nhất bao nhiêu cây
 export const BID = 2e9; // id cây của bạn chơi cùng trồng bắt đầu từ đây
-const PALS = 400; // chừa chỗ cho chừng này cây của bạn bè
+export const PALS = 400; // chừa chỗ cho chừng này cây của bạn bè (tính chung cả phòng)
 export const sown = new Set(); // id cây con tự trồng chưa lớn đủ cỡ lần nào: bên dưới không có gốc cũ
 export const TALL = 0.8; // từ cỡ này cây non coi như cây thật: chắn đường, chặt được
 /** Cây, đá còn nguyên (hoặc đã mọc lại đủ cao). */
