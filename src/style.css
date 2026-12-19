@@ -126,7 +126,9 @@ canvas#c {
 body:not(.tc) #bBag,
 body:not(.tc) #bBuild,
 body:not(.tc) #bCraft,
-body:not(.tc) #bView {
+body:not(.tc) #bView,
+body:not(.tc) #bEmo,
+body:not(.tc.room) #bChat {
   display: none;
 }
 /* góc nhìn thứ nhất: chấm nhỏ giữa màn hình */
@@ -142,10 +144,37 @@ body:not(.tc) #bView {
   box-shadow: 0 0 0 2px #0005;
   pointer-events: none;
 }
-#quest {
+#lside {
   position: absolute;
   left: 12px;
   top: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+#jobs {
+  max-width: 270px;
+  padding: 6px 14px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+#jobs div + div {
+  margin-top: 4px;
+}
+#jobs b {
+  color: var(--lua);
+}
+#jobs .ok {
+  color: #a8eeb0;
+}
+.row.rare {
+  background: #f6bd3a2e;
+  border-radius: 12px;
+  padding: 6px 8px;
+}
+#quest {
   max-width: 250px;
   padding: 8px 14px;
   font-size: 15px;
@@ -754,6 +783,15 @@ body:not(.tc) #bView {
   align-items: center;
   box-shadow: 0 2px 0 #22334d22;
 }
+.card.job {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.card.job small {
+  flex: 1;
+}
 .card svg {
   width: 34px;
   grid-row: 1/3;
@@ -788,9 +826,6 @@ body:not(.tc) #bView {
   background: var(--cham);
   font-weight: 800;
   box-shadow: 0 5px 0 #0004;
-}
-#quest {
-  top: 82px;
 }
 @media (max-width: 760px) {
   #mini {
@@ -1110,6 +1145,10 @@ button.card {
 #bagInfo b {
   font-size: 17px;
 }
+#bagInfo button {
+  float: right;
+  margin-left: 10px;
+}
 @media (orientation: portrait) {
   .dlg.bagd {
     background: linear-gradient(180deg, #14203300 0 30%, #142033aa 50%);
@@ -1177,6 +1216,180 @@ body:has(#bag:not([hidden])) :is(#bot, #touch, #quest) {
   height: 11px;
   border-radius: 50%;
   border: 2px solid #fff;
+}
+/* biểu cảm, câu nhắn: bong bóng trên đầu, dòng chữ góc trái, bảng chọn (phím T) */
+.bub {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 230px;
+  padding: 5px 13px;
+  border-radius: 16px;
+  background: var(--giay);
+  color: var(--cham);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  will-change: transform;
+  box-shadow: 0 3px 0 #0003;
+}
+.bub::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  border: 8px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--giay);
+  transform: translateX(-50%);
+}
+.bub.ic {
+  padding: 5px;
+  border-radius: 50%;
+}
+.bub svg {
+  display: block;
+  width: 38px;
+  height: 38px;
+}
+#chat {
+  width: min(300px, 40vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+#chat div {
+  padding: 3px 11px;
+  border-radius: 12px;
+  background: #22334df2;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#emo {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 10px;
+  pointer-events: auto;
+}
+#emoL {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+#emoL button {
+  position: relative;
+  width: 66px;
+  padding: 6px 2px 4px;
+  border-radius: 12px;
+  background: var(--giay);
+  color: var(--cham);
+}
+#emoL svg {
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 2px;
+}
+#emoL em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#emoL s {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 12px;
+  text-decoration: none;
+  opacity: 0.6;
+}
+.tc #emoL s {
+  display: none;
+}
+/* máy cảm ứng: bảng nằm sát mép trên, ô chữ ở trên cùng, bàn phím ảo bật lên không che mất */
+.tc #emo:not([hidden]) {
+  top: 10px;
+  bottom: auto;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  z-index: 6;
+}
+.tc #emoIn {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.tc #emoP {
+  margin: 8px 0 0;
+}
+.tc #emoTip {
+  margin: 0;
+}
+#emoP {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  max-width: 570px;
+}
+#emoP button {
+  padding: 4px 12px;
+  border-radius: 11px;
+  background: var(--cham2);
+  font-size: 14px;
+}
+#emo .r {
+  display: flex;
+  gap: 8px;
+}
+#emo .r button {
+  padding: 0 18px;
+  border-radius: 12px;
+  background: var(--hong);
+}
+#emoT {
+  flex: 1;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--giay);
+  color: var(--cham);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#emoT:focus-visible {
+  outline: 3px solid var(--lua);
+}
+#emoTip {
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+  font-weight: 500;
+}
+body:has(#bag:not([hidden])) #chat,
+body:has(#bag:not([hidden])) #emo {
+  visibility: hidden;
+}
+@media (max-width: 600px) {
+  #emoL {
+    display: grid;
+    grid-template-columns: repeat(4, 66px);
+  }
 }
 #coop label {
   display: block;
@@ -1288,12 +1501,20 @@ body:has(#bag:not([hidden])) :is(#bot, #touch, #quest) {
   #coin svg {
     width: 20px;
   }
-  #quest {
+  #lside {
     top: 62px;
     left: calc(10px + var(--sl));
+    gap: 4px;
+  }
+  #quest {
     max-width: 200px;
     padding: 5px 11px;
     font-size: 13px;
+  }
+  #jobs {
+    max-width: 200px;
+    padding: 4px 11px;
+    font-size: 12px;
   }
   #quest small {
     font-size: 11px;
@@ -1444,6 +1665,60 @@ body:has(#bag:not([hidden])) :is(#bot, #touch, #quest) {
   }
   #talk p {
     font-size: 15px;
+  }
+  #bChat {
+    height: 40px;
+    margin-left: auto;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .room #bMenu {
+    margin-left: 0;
+  }
+  /* đang xây, đang trồng thì dòng nhắc chiếm chỗ nút Nhắn (trong Menu vẫn còn nút Biểu cảm) */
+  body:has(#buildTip:not([hidden])) #bChat {
+    display: none;
+  }
+  body:has(#buildTip:not([hidden])) #bMenu {
+    margin-left: auto;
+  }
+  #chat {
+    width: 230px;
+    gap: 3px;
+  }
+  #chat div {
+    padding: 1px 9px;
+    font-size: 13px;
+  }
+  #chat div:nth-last-child(n + 4) {
+    display: none;
+  }
+  #emo {
+    padding: 8px;
+  }
+  #emoL button {
+    width: 58px;
+    padding: 4px 1px 3px;
+  }
+  #emoL svg {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 1px;
+  }
+  #emoL em {
+    font-size: 11px;
+  }
+  #emoP {
+    max-width: 506px;
+  }
+  .bub {
+    max-width: 190px;
+    padding: 4px 11px;
+    font-size: 14px;
+  }
+  .bub svg {
+    width: 32px;
+    height: 32px;
   }
   #buildTip {
     top: 8px;

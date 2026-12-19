@@ -35,7 +35,7 @@ import {
   bake,
   CLS,
 } from './kit.js';
-import { vm, leafMat, litterMat, inj, MASKS } from './materials.js';
+import { vm, treeM, leafMat, litterMat, inj, MASKS } from './materials.js';
 import { leafTexture } from './textures.js';
 import {
   H,
@@ -68,15 +68,21 @@ export const bare = new Set(); // id cây đã chặt nằm dưới nền nhà t
 export const away = new Set(); // id cây, đá nằm dưới nhà của bạn chơi cùng: tạm coi như không có, bạn đi thì hiện lại
 export const dug = new Set(); // id cây đã đào cả gốc: không còn gì, không mọc lại
 export const young = new Map(); // id cây đã chặt đang mọc lại -> cỡ so với lúc đủ lớn (0 tới 1), main.js tính theo ngày
+export const PID = 1e9; // id cây người chơi tự trồng bắt đầu từ đây, không trùng cây có sẵn
+export const SPARE = 200; // trồng được nhiều nhất bao nhiêu cây
+export const BID = 2e9; // id cây của bạn chơi cùng trồng bắt đầu từ đây
+const PALS = 400; // chừa chỗ cho chừng này cây của bạn bè
+export const sown = new Set(); // id cây con tự trồng chưa lớn đủ cỡ lần nào: bên dưới không có gốc cũ
 export const TALL = 0.8; // từ cỡ này cây non coi như cây thật: chắn đường, chặt được
 /** Cây, đá còn nguyên (hoặc đã mọc lại đủ cao). */
 const grown = (id) => !cut.has(id) || (young.get(id) || 0) >= TALL;
 
 // ---------- vật liệu ----------
-const LV = 'attribute vec2 aK;attribute float aP;varying vec2 vK;varying float vP;',
+// vP: màu lá của từng cây, lấy theo chỗ đứng (cùng công thức với bản đơn giản ở xa), không theo thứ tự vẽ
+const LV = 'attribute vec2 aK;varying vec2 vK;varying float vP;',
   LF = 'varying vec2 vK;varying float vP;',
   LW =
-    'float w=sin(uT*1.3+instanceMatrix[3].x+position.y*1.1)*.05+sin(uT*3.1+position.x*4.+instanceMatrix[3].z)*.022;transformed.x+=w*position.y*.4;transformed.z+=w*position.y*.25;transformed.y+=sin(uT*2.3+position.x*5.+position.z*4.)*.012;vK=aK;vP=aP;',
+    'float w=sin(uT*1.3+instanceMatrix[3].x+position.y*1.1)*.05+sin(uT*3.1+position.x*4.+instanceMatrix[3].z)*.022;transformed.x+=w*position.y*.4;transformed.z+=w*position.y*.25;transformed.y+=sin(uT*2.3+position.x*5.+position.z*4.)*.012;vK=aK;vP=h2(floor(instanceMatrix[3].xz*.37));',
   MAPLE = 'vec3 m1=vec3(.6,.06,.02),m2=vec3(.9,.25,.03),m3=vec3(.97,.55,.07);';
 /** Lá phong: đỏ cam quanh năm, mùa đông phủ tuyết. */
 const mapleLeaf = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafMat.map, alphaTest: 0.42 }), {
@@ -95,7 +101,7 @@ const lodSeason = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
 });
 const lodMaple = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
   ...LODV,
-  color: `${MAPLE}float q=h2(floor(vI.xz*.37));vec3 lc=q<.4?m1:q<.8?m2:m3;lc=mix(lc,vec3(.85,.9,.95),uSnow*.75);diffuseColor.rgb=mix(diffuseColor.rgb,lc*.72,vL);`,
+  color: `${MAPLE}float q=h2(floor(vI.xz*.37));vec3 lc=q<.33?mix(m1,m2,.3):q<.66?mix(m2,m3,.25):mix(m2,m1,.25);lc=mix(lc,vec3(.85,.9,.95),uSnow*.75);diffuseColor.rgb=mix(diffuseColor.rgb,lc*.72,vL);`,
 });
 const mapleLitter = new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafTexture(), alphaTest: 0.4, color: '#e2541c' });
 
@@ -178,7 +184,7 @@ function canopy(blobs, n, size) {
   g.setAttribute('uv', new T3.Float32BufferAttribute(UV, 2));
   g.setAttribute('aK', new T3.Float32BufferAttribute(K, 2));
   g.setIndex(I);
-  g.userData.aP = true;
+  g.userData.leafy = true;
   return g;
 }
 const VARS = [
@@ -669,12 +675,12 @@ const SG = new Map(),
   sk = (i, j) => i * 4096 + j;
 const SOLID = { broad: 0.5, maple: 0.5, birch: 0.35, pine: 0.45, spine: 0.45, willow: 0.6, bamboo: 0.6, palm: 0.35, cactus: 0.45, rock: 1.25 };
 const KIND = { broad: 'tree', maple: 'tree', birch: 'tree', pine: 'tree', spine: 'tree', willow: 'tree', palm: 'tree', bamboo: 'bamboo', cactus: 'cactus', rock: 'rock' };
-for (const k in SOLID)
-  for (const p of ALL[k]) {
-    const key = sk(floor(p.x / 8), floor(p.z / 8)),
-      r = SOLID[k] * (k == 'rock' ? p.sc : 1);
-    (SG.get(key) || SG.set(key, []).get(key)).push([p.x, p.z, r, p.id, KIND[k], k]);
-  }
+function solid(p, k) {
+  const key = sk(floor(p.x / 8), floor(p.z / 8)),
+    r = SOLID[k] * (k == 'rock' ? p.sc : 1);
+  (SG.get(key) || SG.set(key, []).get(key)).push([p.x, p.z, r, p.id, KIND[k], k]);
+}
+for (const k in SOLID) for (const p of ALL[k]) solid(p, k);
 /** Đẩy một vật tròn bán kính r ra khỏi thân cây, đá tảng. */
 export function pushOut(x, z, r) {
   const ci = floor(x / 8),
@@ -687,7 +693,7 @@ export function pushOut(x, z, r) {
         // cây đã chặt còn gốc thấp: vẫn chắn nhưng nhỏ hơn; tre, đá, gốc đã đào thì hết hẳn
         if (away.has(s[3])) continue;
         const st = !grown(s[3]);
-        if (st && (s[4] != 'tree' || bare.has(s[3]) || dug.has(s[3]))) continue;
+        if (st && (s[4] != 'tree' || bare.has(s[3]) || dug.has(s[3]) || sown.has(s[3]))) continue;
         const dx = x - s[0],
           dz = z - s[1],
           d = hypot(dx, dz),
@@ -707,10 +713,10 @@ export function solidsNear(x, z, m) {
   for (let a = -q; a <= q; a++)
     for (let b = -q; b <= q; b++)
       for (const s of SG.get(sk(floor(x / 8) + a, floor(z / 8) + b)) || [])
-        if (hypot(x - s[0], z - s[1]) < m) out.push({ x: s[0], z: s[1], r: s[2], id: s[3], kind: s[4], cut: !grown(s[3]) });
+        if (hypot(x - s[0], z - s[1]) < m) out.push({ x: s[0], z: s[1], r: s[2], id: s[3], kind: s[4], cut: !grown(s[3]), sown: sown.has(s[3]) });
   return out;
 }
-/** Gốc cây, gốc tre gần nhất còn trong đất (kể cả đã nhú chồi), cách mép không quá maxd. */
+/** Gốc cây, gốc tre gần nhất còn trong đất (kể cả đã nhú chồi) hoặc cây con tự trồng (sown), cách mép không quá maxd. */
 export function nearStump(x, z, maxd) {
   let best = null,
     bd = maxd;
@@ -724,7 +730,7 @@ export function nearStump(x, z, maxd) {
         const d = hypot(x - s[0], z - s[1]) - 0.3;
         if (d < bd) {
           bd = d;
-          best = { x: s[0], z: s[1], r: 0.3, id, kind: s[4], sp: s[5] };
+          best = { x: s[0], z: s[1], r: 0.3, id, kind: s[4], sp: s[5], sown: sown.has(id) };
         }
       }
   return best;
@@ -1018,30 +1024,6 @@ function carve(g0, [cx, cz, r], a, k) {
   }
   return g;
 }
-/* Bản sao một cây dùng chung đỉnh với lớp vẽ, chỉ riêng thuộc tính theo cây (aP: màu lá) để không đổi màu khi tách ra. */
-const POOL = new Map();
-function shareGeo(base, src, i) {
-  const inst = Object.keys(src.attributes).filter((k) => src.attributes[k].isInstancedBufferAttribute);
-  if (!inst.length) return base;
-  let P = POOL.get(base);
-  if (!P) POOL.set(base, (P = []));
-  let s = P.find((q) => !q.userData.busy);
-  if (!s) {
-    s = new T3.BufferGeometry();
-    for (const k in base.attributes) s.setAttribute(k, base.attributes[k]);
-    if (base.index) s.setIndex(base.index);
-    for (const k of inst) s.setAttribute(k, new T3.InstancedBufferAttribute(new Float32Array(src.attributes[k].itemSize), src.attributes[k].itemSize));
-    P.push(s);
-  }
-  for (const k of inst) {
-    const a = src.attributes[k],
-      b = s.attributes[k];
-    b.array.set(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize));
-    b.needsUpdate = true;
-  }
-  s.userData.busy = true;
-  return s;
-}
 const IDX = new Map(); // id cây → [lớp, số thứ tự trong lớp]
 /** Hình và ma trận thế giới của một vật cản có thể chặt/đập (đá tảng), để dựng bản sao bị nứt. */
 export function solidSrc(id) {
@@ -1064,11 +1046,9 @@ export function stumpCopy(id) {
     y = young.get(id),
     root = new T3.Group(),
     inner = new T3.Group(),
-    used = [],
     m = new T3.Matrix4().fromArray(L.M, i * 16),
-    one = (g, im, m) => {
-      if (g.userData.busy) used.push(g);
-      const o = new T3.InstancedMesh(g, im.material, 1);
+    one = (im, m) => {
+      const o = new T3.InstancedMesh(im.geometry, im.material, 1);
       o.setMatrixAt(0, m);
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false;
@@ -1077,25 +1057,18 @@ export function stumpCopy(id) {
   root.add(inner);
   root.position.set(p.x, p.y, p.z);
   inner.position.set(-p.x, -p.y, -p.z);
-  for (const im of L.S) one(im.geometry, im, m);
+  for (const im of L.S) one(im, m);
   if (y) {
     const s = m.clone();
     shrink(s.elements, y);
-    for (const im of L.T[0].meshes) one(shareGeo(im.geometry, im.geometry, i), im, s);
+    for (const im of L.T[0].meshes) one(im, s);
   }
-  return {
-    root,
-    p,
-    release() {
-      for (const g of used) g.userData.busy = false;
-      used.length = 0;
-    },
-  };
+  return { root, p };
 }
 /**
  * Bản sao riêng của một cây ở đúng chỗ, đúng dáng: root quay quanh điểm cắt (rung, đổ).
  * mark(a, k) khắc vết rìu hướng a (góc thế giới); fell() bỏ phần gốc (lớp vẽ gốc cây lo), chỉ còn thân ngọn;
- * free() gỡ khỏi cảnh và trả hình về kho.
+ * free() gỡ khỏi cảnh.
  */
 export function treeProxy(id) {
   const e = IDX.get(id);
@@ -1106,26 +1079,19 @@ export function treeProxy(id) {
     m = new T3.Matrix4().fromArray(L.M, i * 16),
     root = new T3.Group(),
     inner = new T3.Group(),
-    used = [],
     own = [],
     bands = [];
   shrink(m.elements, y);
   root.add(inner);
   root.position.set(p.x, p.y + CUTY * p.sc, p.z);
   inner.position.copy(root.position).negate();
-  const one = (g, src, mat) => {
-    const s = src ? shareGeo(g, src, i) : g;
-    if (s.userData.busy) used.push(s);
-    const o = new T3.InstancedMesh(s, mat, 1);
+  const one = (g, mat) => {
+    const o = new T3.InstancedMesh(g, mat, 1);
     o.setMatrixAt(0, m);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
     inner.add(o);
     return o;
-  };
-  const release = () => {
-    for (const s of used) s.userData.busy = false;
-    used.length = 0;
   };
   const P = {
     root,
@@ -1147,20 +1113,19 @@ export function treeProxy(id) {
     },
     fell() {
       inner.clear();
-      release();
       // thân ngọn: phần trên mặt cắt của khúc đã khoét, cộng các khúc phía trên; mặt gỗ ở đầu khúc chừa chỗ nêm
       for (const im of L.T[0].meshes) {
         const q = bands.find((b) => b.im === im);
         if (!q) {
           const c = clipOf(im.geometry);
-          if (c.top) one(c.top, im.geometry, im.material);
+          if (c.top) one(c.top, im.material);
           continue;
         }
-        if (q.b.hi) one(q.b.hi, im.geometry, im.material);
+        if (q.b.hi) one(q.b.hi, im.material);
         const g = q.b.mid && clipY(q.cur || q.b.mid, CUTY, 1);
         if (g) {
           own.push(g);
-          one(g, im.geometry, im.material);
+          one(g, im.material);
         }
         if (q.cur) q.cur.dispose();
         q.cur = null;
@@ -1175,12 +1140,11 @@ export function treeProxy(id) {
           d = clipPlane(L.discG, -nx, 0, -nz, -(s0 + cx * nx + cz * nz)) || L.discG;
           if (d !== L.discG) own.push(d);
         }
-        one(d, null, vm);
+        one(d, vm);
       }
     },
     free() {
       root.removeFromParent();
-      release();
       for (const q of bands) if (q.cur) q.cur.dispose();
       for (const g of own) g.dispose();
     },
@@ -1188,12 +1152,12 @@ export function treeProxy(id) {
   for (const im of L.T[0].meshes) {
     const b = L.disc && bandOf(im.geometry);
     if (!b) {
-      one(im.geometry, im.geometry, im.material);
+      one(im.geometry, im.material);
       continue;
     }
-    if (b.lo) one(b.lo, im.geometry, im.material);
-    if (b.hi) one(b.hi, im.geometry, im.material);
-    bands.push({ im, b, mesh: b.mid && one(b.mid, im.geometry, im.material), sub: null, cur: null });
+    if (b.lo) one(b.lo, im.material);
+    if (b.hi) one(b.hi, im.material);
+    bands.push({ im, b, mesh: b.mid && one(b.mid, im.material), sub: null, cur: null });
   }
   return P;
 }
@@ -1201,29 +1165,28 @@ export function treeProxy(id) {
 // ---------- lớp hiển thị theo khoảng cách ----------
 const LAYERS = [];
 const near2 = (r) => r * r;
+/** Ghi chỗ, dáng của cây p vào vị trí i của lớp L. */
+function setAt(L, i, p) {
+  M4.compose(V(p.x, p.y, p.z), Q.setFromEuler(E.set(p.rx || 0, p.ry, p.rz || 0)), V(p.sc, p.sc, p.sc)).toArray(L.M, i * 16);
+  L.pos[i * 2] = p.x;
+  L.pos[i * 2 + 1] = p.z;
+  L.ids[i] = p.id;
+}
 /** tiers: [{ r: bán kính, parts: [[geo, mat, đổ bóng?]] }] xếp từ gần ra xa. */
 function layer(list, tiers, o = {}) {
   const n = list.length;
   if (!n) return;
-  const M = new Float32Array(n * 16),
-    pos = new Float32Array(n * 2),
-    ids = new Int32Array(n);
-  list.forEach((p, i) => {
-    M4.compose(
-      V(p.x, p.y + (o.dy || 0), p.z),
-      Q.setFromEuler(E.set(p.rx || 0, p.ry, p.rz || 0)),
-      V(p.sc, p.sc * (o.sy ? lerp(o.sy[0], o.sy[1], p.s) : 1), p.sc),
-    );
-    M4.toArray(M, i * 16);
-    pos[i * 2] = p.x;
-    pos[i * 2 + 1] = p.z;
-    ids[i] = p.id;
-  });
+  const cap = n + (o.stump ? SPARE + PALS : 0), // loài trồng được thì chừa chỗ cho cây người chơi trồng
+    Ly = { M: new Float32Array(cap * 16), pos: new Float32Array(cap * 2), ids: new Int32Array(cap), n, list: o.stump ? [...list] : list, kind: list[0].k, cuttable: !!o.cuttable };
+  list.forEach((p, i) => setAt(Ly, i, p));
   const T = tiers.map((t) => ({
     r2: near2(t.r),
     meshes: t.parts.map(([g, m, cs]) => {
-      if (g.userData.aP && !g.attributes.aP) g.setAttribute('aP', new T3.InstancedBufferAttribute(Float32Array.from({ length: n }, () => R()), 1));
-      const im = new T3.InstancedMesh(g, m, n);
+      if (g.userData.leafy) {
+        g.userData.leafy = false;
+        for (let i = 0; i < n; i++) R(); // trước đây bốc màu lá ở đây: giữ đúng số lần bốc để cây cỏ dựng sau không đổi dáng
+      }
+      const im = new T3.InstancedMesh(g, m, cap);
       im.count = 0;
       im.castShadow = !!cs;
       im.receiveShadow = true;
@@ -1233,7 +1196,7 @@ function layer(list, tiers, o = {}) {
       return im;
     }),
   }));
-  const Ly = { M, pos, ids, T, n, list, kind: list[0].k, cuttable: !!o.cuttable };
+  Ly.T = T;
   // cây đã chặt để lại gốc: phần dưới vết cắt của hình gần nhất, thêm mặt gỗ (tre thì để ống rỗng)
   if (o.stump) {
     const S = [];
@@ -1245,7 +1208,7 @@ function layer(list, tiers, o = {}) {
     }
     if (Ly.disc) S.push([(Ly.discG = discGeo(Ly.disc)), vm]);
     Ly.S = S.map(([g, m]) => {
-      const im = new T3.InstancedMesh(g, m, n);
+      const im = new T3.InstancedMesh(g, m, cap);
       im.count = 0;
       im.castShadow = im.receiveShadow = true;
       im.frustumCulled = false;
@@ -1271,7 +1234,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       L,
       [
-        { r: RS, parts: [[cg, leafMat, 1], [tg, vm, 1]] },
+        { r: RS, parts: [[cg, leafMat, 1], [tg, treeM, 1]] },
         { r: RN, parts: [[cg, leafMat], [tg, vm]] },
         { r: RF, parts: [[lodTree(VARS[k]), lodSeason]] },
       ],
@@ -1287,7 +1250,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       L,
       [
-        { r: RS, parts: [[cg, mapleLeaf, 1], [tg, vm, 1]] },
+        { r: RS, parts: [[cg, mapleLeaf, 1], [tg, treeM, 1]] },
         { r: RN, parts: [[cg, mapleLeaf], [tg, vm]] },
         { r: RF, parts: [[lodTree(v, '#4f3024'), lodMaple]] },
       ],
@@ -1300,7 +1263,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       ALL.birch,
       [
-        { r: RS, parts: [[cg, leafMat, 1], [tg, vm, 1]] },
+        { r: RS, parts: [[cg, leafMat, 1], [tg, treeM, 1]] },
         { r: RN, parts: [[cg, leafMat], [tg, vm]] },
         { r: RF, parts: [[lodTree(BIRCH, '#e9e4d8'), lodSeason]] },
       ],
@@ -1313,7 +1276,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       ALL.willow,
       [
-        { r: RS, parts: [[cg, leafMat, 1], [tg, vm, 1]] },
+        { r: RS, parts: [[cg, leafMat, 1], [tg, treeM, 1]] },
         { r: RN, parts: [[cg, leafMat], [tg, vm]] },
         { r: RF, parts: [[lodTree(WILLOW, '#5a4636'), lodSeason]] },
       ],
@@ -1328,7 +1291,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       ALL[k],
       [
-        { r: RS, parts: [[g, vm, 1]] },
+        { r: RS, parts: [[g, treeM, 1]] },
         { r: RN - 8, parts: [[g, vm]] },
         { r: RF, parts: [[lodPine(sn), vm]] },
       ],
@@ -1340,7 +1303,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       ALL.bamboo,
       [
-        { r: RS, parts: [[g, vm, 1]] },
+        { r: RS, parts: [[g, treeM, 1]] },
         { r: RN - 12, parts: [[g, vm]] },
         { r: RF - 40, parts: [[bambooGeo(1), vm]] },
       ],
@@ -1352,7 +1315,7 @@ const LQ = touch ? 0.6 : 1,
     layer(
       ALL.palm,
       [
-        { r: RS, parts: [[g, vm, 1]] },
+        { r: RS, parts: [[g, treeM, 1]] },
         { r: RF - 60, parts: [[g, vm]] },
       ],
       { cuttable: 1, stump: 1 },
@@ -1364,7 +1327,7 @@ const LQ = touch ? 0.6 : 1,
     c.forEach((L, k) => {
       const g = cactusGeo(k);
       layer(L, [
-        { r: RS, parts: [[g, vm, 1]] },
+        { r: RS, parts: [[g, treeM, 1]] },
         { r: RF - 70, parts: [[g, vm]] },
       ]);
     });
@@ -1399,6 +1362,49 @@ const LQ = touch ? 0.6 : 1,
   layer(ALL.lily, [{ r: 70, parts: [[lilyG(), vm]] }], { layer1: 1 });
   layer(ALL.ford, [{ r: 140, parts: [[bake([part(rock(1, 2, 3), '#8f8b86', [0, 0, 0], [0, 0, 0], [1.4, 0.55, 1.2], CLS.stone)]), vm, 1]] }]);
 }
+
+// ---------- cây người chơi tự trồng: nối vào cuối lớp của loài đó ----------
+/** Trồng một cây loài k tại (x, z); id phải từ PID trở lên, s (0 tới 1) là dáng to nhỏ. Trả về null nếu hết chỗ. */
+export function addTree({ id, k, x, z, s, ry }) {
+  const Ls = LAYERS.filter((L) => L.S && L.kind == k),
+    L = Ls[id % Ls.length];
+  if (!L || IDX.has(id) || L.n >= L.ids.length) return null;
+  const p = { x, z, y: H(x, z), ry, s, id, k, sc: lerp(...SIZE[k], s) };
+  setAt(L, L.n, p);
+  L.list[L.n] = p;
+  IDX.set(id, [L, L.n++]);
+  solid(p, k);
+  dirty = true;
+  return p;
+}
+/** Bỏ hẳn một cây tự trồng: cây cuối lớp dời vào chỗ trống. */
+export function dropTree(id) {
+  const e = IDX.get(id);
+  if (!e || id < PID) return;
+  const [L, i] = e,
+    p = L.list[i],
+    q = L.list.pop(),
+    S = SG.get(sk(floor(p.x / 8), floor(p.z / 8)));
+  L.n--;
+  if (q !== p) {
+    L.list[i] = q;
+    setAt(L, i, q);
+    IDX.set(q.id, [L, i]);
+  }
+  IDX.delete(id);
+  S.splice(
+    S.findIndex((t) => t[3] == id),
+    1,
+  );
+  sown.delete(id);
+  dirty = true;
+}
+/** Bỏ mọi cây tự trồng (mở bản lưu khác). */
+export function clearTrees() {
+  for (const id of [...IDX.keys()]) if (id >= PID) dropTree(id);
+}
+/** Hình đơn giản của một loài cây, để xem trước chỗ trồng. */
+export const treeGeo = (k) => LAYERS.find((L) => L.S && L.kind == k).T.at(-1).meshes[0].geometry;
 
 // ---------- lá rụng dưới gốc ----------
 export const litter = [];
@@ -1986,7 +1992,7 @@ export function updateFlora(px, pz, t) {
             if (bare.has(id) || dug.has(id)) continue;
             const y = young.get(id) || 0;
             src = L.M.subarray(i * 16, i * 16 + 16);
-            if (L.S && d2 < RN2 && y < TALL) {
+            if (L.S && d2 < RN2 && y < TALL && !sown.has(id)) {
               for (const m of L.S) m.instanceMatrix.array.set(src, ns * 16);
               ns++;
             }

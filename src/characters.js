@@ -826,7 +826,7 @@ export function rabbit(c = '#c8a27a') {
 }
 
 /** Hươu sao: chân dài có khớp hông để bước, hươu đực có gạc. Mặt hướng +z. */
-export function deer(antler, C1 = '#b4723f') {
+export function deer(antler, C1 = '#b4723f', spots = 1) {
   const
     BL = '#efdcc0',
     D = '#5e3a22',
@@ -841,7 +841,7 @@ export function deer(antler, C1 = '#b4723f') {
           [[0, 1.17, 0.45], [0.11, 0.25, 0.12], C1, -0.55],
           [[0, 1.08, -0.5], [0.08, 0.09, 0.06], '#fffaf2'],
         ],
-        { k: 0.12, res: 40, post: (c, x, y, z) => (y > 1.02 && abs(Math.sin(x * 40) * Math.sin(z * 30)) > 0.85 ? c.lerp(C('#f4e7d0'), 0.7) : c) },
+        { k: 0.12, res: 40, post: (c, x, y, z) => (spots && y > 1.02 && abs(Math.sin(x * 40) * Math.sin(z * 30)) > 0.85 ? c.lerp(C('#f4e7d0'), 0.7) : c) },
       ),
       0.02,
       55,

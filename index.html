@@ -21,14 +21,18 @@
           <div id="day">Ngày 1, mùa thu</div>
           <div id="coin"></div>
         </div>
-        <button id="bMenu" class="pn" aria-expanded="false">Menu</button>
+        <button id="bChat" class="pn">Nhắn</button><button id="bMenu" class="pn" aria-expanded="false">Menu</button>
         <div id="btns">
           <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn" title="Tủ đồ (O)">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn" title="Sổ tay khám phá (J)">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
-          ><button id="bView" class="pn">Góc nhìn</button><button id="bSet" class="pn" title="Cài đặt (Esc)">Cài đặt</button>
+          ><button id="bView" class="pn">Góc nhìn</button><button id="bEmo" class="pn">Biểu cảm</button><button id="bSet" class="pn" title="Cài đặt (Esc)">Cài đặt</button>
         </div>
       </div>
       <div id="side"><canvas id="mini" title="Bấm để mở bản đồ (M)"></canvas><div id="where" class="pn"></div></div>
-      <div id="quest" class="pn"><small>Việc tiếp theo</small><span id="qt"></span></div>
+      <div id="lside">
+        <div id="quest" class="pn"><small>Việc tiếp theo</small><span id="qt"></span></div>
+        <div id="jobs" class="pn" hidden></div>
+        <div id="chat" role="log"></div>
+      </div>
       <div id="toast"></div>
       <div id="talk" class="pn" hidden></div>
       <button id="buildTip" class="pn" hidden></button>
@@ -37,6 +41,14 @@
       <div id="touch">
         <div id="stick"><i></i></div>
         <button id="ren" hidden>Tên</button><button id="ride" hidden>Cưỡi</button><button id="jump">Nhảy</button><button id="act">Làm</button>
+      </div>
+      <div id="emo" class="pn" hidden>
+        <div id="emoL"></div>
+        <form id="emoIn" hidden>
+          <div id="emoP"></div>
+          <div class="r"><input id="emoT" autocomplete="off" enterkeyhint="send" aria-label="Câu nhắn" placeholder="Nhắn cho cả phòng" /><button>Gửi</button></div>
+        </form>
+        <small id="emoTip">Vào phòng Chơi cùng thì nhắn tin cho bạn bè được ở đây.</small>
       </div>
       <div id="bot">
         <div id="prompt"></div>
@@ -102,13 +114,19 @@
           <dt>V</dt>
           <dd>Đổi góc nhìn: máy quay sau lưng hoặc nhìn bằng mắt nhân vật. Kéo chuột để nhìn quanh.</dd>
           <dt>Nguyên liệu</dt>
-          <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt. Mỗi vùng có loại riêng, xem trong Gùi (phím Tab).</dd>
+          <dd>Mọi thứ làm từ nguyên liệu tự nhiên: gỗ, tre, đá, cỏ sợi, hoa dại, đất sét, cát, nhựa thông, quặng sắt, pha lê. Mỗi vùng có loại riêng, xem trong Gùi (phím Tab).</dd>
           <dt>Công thức</dt>
           <dd>Món nấu, bánh nướng, quần áo, công trình đều có công thức. Học từ 8 người dân làng khi thân hơn (trò chuyện mỗi ngày, tặng món họ thích) hoặc mua ở sạp.</dd>
           <dt>Xây dựng</dt>
           <dd>Phím B: 6 kiểu nhà (nhà sàn tre, nhà gỗ, nhà đá, nhà chữ A, nhà nấm, nhà ngói đỏ), bàn chế tạo, chuồng gà, chuồng bò cừu, lò nướng, giếng, bù nhìn... R để xoay, rìu để dỡ.</dd>
           <dt>Tự ghép nhà</dt>
           <dd>Chặt cây lấy gỗ, tre, đập đá lấy đá, rồi bấm B và chọn Ghép nhà. Phím 1 đến 9 chọn mảnh: móng, cột, tường, cửa sổ, cửa chính, sàn tầng, cầu thang, mái, lan can; phím 0 là dỡ (trả lại đủ nguyên liệu). Trỏ chuột vào chỗ muốn đặt rồi bấm chuột hoặc E, mảnh tự hít khớp. R để xoay, Q đổi gỗ, tre, đá. Sàn và mái cần tường hoặc cột đỡ ở dưới. Đứng trong nhà bấm B để bày nội thất.</dd>
+          <dt>Việc nhờ</dt>
+          <dd>Dân làng có dấu chấm than cam trên đầu là đang cần giúp: tới nói chuyện (E) rồi bấm Nhận giúp, cùng lúc tối đa ba việc. Xong việc thì trên đầu hiện dấu tích xanh, quay lại gặp để nhận xu, quà và thân hơn. Việc đang nhận hiện ở góc trái và trong Sổ tay.</dd>
+          <dt>Chợ phiên</dt>
+          <dd>Cứ ba ngày một phiên (ngày 3, 6, 9...), từ 7 giờ tới 17 giờ ở sân đình Làng Lúa. Sáu sạp bán đồ rẻ và món hiếm chỉ chợ mới có, mỗi sạp thu mua một món với giá gấp đôi.</dd>
+          <dt>Hang Pha Lê</dt>
+          <dd>Cửa hang ở sườn Núi Tuyết: đi hết đường mòn lên núi rồi theo vệt pha lê nhỏ. Đi thẳng vào cửa là vào hang. Cuốc chim đập pha lê, hái nấm sáng, câu cá hang ở hồ ngầm, tìm rương cổ và một bạn thú rất hiếm. Ba ngày sau pha lê mọc lại.</dd>
           <dt>Trong nhà</dt>
           <dd>Đi lên bậc thang, tới gần là cửa tự mở, bước qua cửa để vào nhà. Ra ô cửa là ra ngoài. Ngủ trên giường trong nhà. Đóng nội thất ở bàn chế tạo (giường, bàn ghế, tủ, kệ sách, thảm, đèn, bếp...), vào nhà bấm B để bày. Trước một món đồ: E để dùng hoặc dời, F để cất.</dd>
           <dt>Trang trại</dt>
@@ -116,7 +134,9 @@
           <dt>Thú cưng</dt>
           <dd>Nhận nuôi cún lạc gần nhà. Phím F khi đứng gần để chọn đi theo hay ở nhà trông vườn đuổi quạ.</dd>
           <dt>Chơi cùng</dt>
-          <dd>Phím P: tạo phòng rồi gửi mã hoặc link mời cho bạn bè, hoặc nhập mã để vào phòng của bạn. Mỗi người giữ vườn riêng; trong phòng thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, có tên trên đầu và chấm trên bản đồ.</dd>
+          <dd>Phím P: tạo phòng rồi gửi mã hoặc link mời cho bạn bè, hoặc nhập mã để vào phòng của bạn. Mỗi người giữ vườn riêng; trong phòng thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, có tên trên đầu và chấm trên bản đồ. Bấm Ghé vườn cạnh tên bạn để sang thăm vườn và tưới cây giúp.</dd>
+          <dt>T, Enter</dt>
+          <dd>T mở bảng biểu cảm: vẫy chào, cười, thả tim, vỗ tay, nhảy múa... bấm số 1 đến 8 để chọn. Trong phòng Chơi cùng, Enter để nhắn một câu cho mọi người. Trên điện thoại bấm nút Nhắn, hoặc Biểu cảm trong Menu.</dd>
           <dt>Tủ đồ</dt>
           <dd>Phím O: làm người (nam hoặc nữ, đổi kiểu tóc, màu tóc, màu da) hoặc đổi sang thú (capy, mèo, cáo, gấu, thỏ, gấu trúc, chó, cừu); nón, áo, phụ kiện và màu vải.</dd>
           <dt>Khám phá</dt>
@@ -124,10 +144,12 @@
           <dt>Câu cá</dt>
           <dd>Chọn cần câu, đứng sát mép nước, bấm E. Khi phao giật thì bấm E thật nhanh. Mỗi vùng nước có loại cá riêng.</dd>
           <dt>Gỗ và đá</dt>
-          <dd>Rìu chặt cây, cuốc chim đập đá tảng. Để gốc lại thì cây lớn dần, 4 ngày sau như cũ. Cầm cuốc đào cả gốc rễ thì được thêm gỗ, nhưng chỗ đó không mọc cây nữa. Dùng gỗ đá để chế tạo lửa trại, lều, đèn.</dd>
+          <dd>Rìu chặt cây, cuốc chim đập đá tảng. Để gốc lại thì cây lớn dần, 4 ngày sau như cũ. Cầm cuốc đào cả gốc rễ thì được thêm gỗ và một cây con, chỗ đó không tự mọc lại nữa. Dùng gỗ đá để chế tạo lửa trại, lều, đèn.</dd>
           <dt>Cắm trại</dt>
           <dd>Dựng lều ở nơi xa để ngủ qua đêm, đốt lửa trại để ngồi sưởi và nấu ăn.</dd>
-          <dt>Trồng cây</dt>
+          <dt>Trồng rừng</dt>
+          <dd>Cây con lấy từ gốc cây đào lên, thỉnh thoảng rơi ra khi chặt cây. Bấm B (hoặc chọn cây con trong Gùi) rồi bấm Trồng, đi tới chỗ muốn đặt và bấm E. Khoảng 4 ngày là lớn, chặt lấy gỗ được. Cầm cuốc nhổ cây còn non thì lấy lại cây con.</dd>
+          <dt>Trồng rau</dt>
           <dd>Cuốc đất, gieo hạt rồi tưới. Cây chỉ lớn khi đất còn ướt. Hết nước thì ra ao múc. Cầm cuốc nhắm vào luống: E để lấp đất hoặc nhổ cây non (cây còn nhỏ thì lấy lại hạt).</dd>
           <dt>Dọn vườn</dt>
           <dd>Rìu dọn khúc gỗ và bụi cỏ, cuốc chim đập đá. Rìu cũng nhổ lại đồ đã đặt.</dd>
@@ -210,10 +232,24 @@
         <div class="end"><button data-x>Thôi</button></div>
       </div>
     </div>
+    <div id="ask" class="dlg" hidden>
+      <div>
+        <h2 id="askH">Nhờ bạn</h2>
+        <div id="askL"></div>
+        <div class="end"><button class="big" id="askOk">Nhận giúp</button><button id="askNo">Để hôm khác</button></div>
+      </div>
+    </div>
+    <div id="cho" class="dlg" hidden>
+      <div>
+        <h2 id="choH">Chợ phiên</h2>
+        <div id="choL"></div>
+        <div class="end"><button class="big" data-x>Xong</button></div>
+      </div>
+    </div>
     <div id="coop" class="dlg" hidden>
       <div>
         <h2>Chơi cùng bạn bè</h2>
-        <p class="lead">Mỗi người giữ vườn và bản lưu riêng. Vào chung một phòng để thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, và ghé chơi nhà tự ghép của nhau.</p>
+        <p class="lead">Mỗi người giữ vườn và bản lưu riêng. Vào chung một phòng để thấy nhau đi lại, nhảy, cưỡi trâu khắp thung lũng, và ghé thăm nhà và vườn của nhau.</p>
         <label for="coopName">Tên của bạn</label>
         <input id="coopName" maxlength="16" autocomplete="off" placeholder="Ví dụ: Mít" />
         <div id="coopOff">

@@ -11,7 +11,7 @@ import { T3, PI, sin, cos, abs, min, max, floor, hypot, clamp, C } from './kit.j
 import { H, WL, EDGE, T, POND, PR, HOUSE, villageNear } from './terrain.js';
 import { col } from './world.js';
 import { vm, mk } from './materials.js';
-import { bare, away, fordAt, solidsNear, setFloors, forage, setForage } from './flora.js';
+import { BID, bare, away, fordAt, solidsNear, setFloors, forage, setForage } from './flora.js';
 import { S, WH, DW, STEPH, STEPD, STEPW, CUT, cutM, wallM, pieceGeo, roofGeo } from './pieces.js';
 import { PIECES, PMATS } from './data.js';
 import { furn } from './home.js';
@@ -284,10 +284,25 @@ function scrap(F) {
   if (F.roof) F.roof.dispose();
   for (const q of F.items) junk(q);
 }
+export const veil = new Set(); // cây, đá tạm ẩn khi đang ghé vườn bạn (main.js điền rồi gọi grounds)
+const kept = []; // nhà của mình cất đi trong lúc ghé vườn bạn
+/** on: ghé vườn bạn, cất nhà của mình đi cho nhà của bạn hiện đủ. Bản lưu G.st không đổi. */
+export function stash(on) {
+  if (on) {
+    for (const F of frames.filter((F) => !F.own)) {
+      frames.splice(frames.indexOf(F), 1);
+      F.g.visible = false;
+      kept.push(F);
+    }
+  } else frames.push(...kept.splice(0));
+  for (const F of palsOf()) settle(F);
+  grounds();
+}
 /** Nền nhà vừa đổi: cỏ hoa và gốc cây còn lại ở dưới nền thì ẩn. */
-function grounds() {
+export function grounds() {
   bare.clear();
   away.clear();
+  for (const id of veil) away.add(id);
   for (const F of frames)
     if (F.g)
       for (const s of solidsNear(F.d.x, F.d.z, F.rad + 2))
@@ -556,8 +571,8 @@ export function ground(cx, cz, a, F) {
   else if (fordAt(cx, cz)) why = 'Vướng bãi đá qua suối';
   else if (!why) {
     for (const q of solidsNear(cx, cz, S + 2))
-      if (!q.cut && off(q.x, q.z) < (q.kind == 'rock' ? q.r : q.r * 0.6 + 0.25)) {
-        why = q.kind == 'rock' ? 'Vướng tảng đá, đập trước đã' : q.kind == 'cactus' ? 'Vướng cây xương rồng' : 'Vướng cây, chặt trước đã';
+      if (q.id < BID && (!q.cut || q.sown) && off(q.x, q.z) < (q.kind == 'rock' ? q.r : q.r * 0.6 + 0.25)) {
+        why = q.sown && q.cut ? 'Vướng cây con, nhổ lên đã' : q.kind == 'rock' ? 'Vướng tảng đá, đập trước đã' : q.kind == 'cactus' ? 'Vướng cây xương rồng' : 'Vướng cây, chặt trước đã';
         break;
       }
     const ti = Math.round(cx / T),

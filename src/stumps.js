@@ -121,7 +121,6 @@ export function digger(id, scene) {
     },
     free(keep) {
       root.removeFromParent();
-      c.release();
       if (keep) return;
       drop(pit, hole);
     },

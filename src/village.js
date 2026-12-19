@@ -45,7 +45,7 @@ function place(L, x, y, z, a = 0) {
   });
 }
 /** Biển tên viết bằng canvas (vẽ lại khi phông chữ đã tải). */
-function plaque(text, w, h, bg = '#8f2f1f', fg = '#f6d36a') {
+export function plaque(text, w, h, bg = '#8f2f1f', fg = '#f6d36a') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = Math.round((512 * h) / w);

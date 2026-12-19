@@ -153,12 +153,14 @@ export function fur(geo, len = 0.05, den = 70, face = 0) {
 // ---------- lá cây ----------
 // lá cây che giữa máy quay và nhân vật thì khoét lỗ, gần máy quay thì mờ dần; uPD âm (góc nhìn thứ nhất) thì tắt cả hai
 const CLEAR = `if(uPD>0.){vec2 sc=(gl_FragCoord.xy/uRes-vec2(.5,.47))*vec2(uRes.x/uRes.y,1.);float z=1./gl_FragCoord.w;if(z<uPD-.9&&length(sc)<.3*smoothstep(0.,.02,h2(floor(gl_FragCoord.xy))-smoothstep(.2,.3,length(sc))))discard;if(z<2.2&&h2(floor(gl_FragCoord.xy))>z/2.2)discard;}`;
+/** Thân, cành của lớp cây gần: như vm, thêm phần mờ dần khi sát máy quay (tách riêng vì discard làm chậm máy yếu). */
+export const treeM = std({ vertexColors: true }, { ...detail, color: `${detail.color}if(uPD>0.){float z=1./gl_FragCoord.w;if(z<2.4&&h2(floor(gl_FragCoord.xy))>(z-1.3)/1.1)discard;}` });
 export const leafMat = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: twigTexture(), alphaTest: 0.42 }), {
   soft: 1,
   back: 0.5,
-  vh: 'attribute vec2 aK;attribute float aP;varying vec2 vK;varying float vP;',
+  vh: 'attribute vec2 aK;varying vec2 vK;varying float vP;',
   fh: 'varying vec2 vK;varying float vP;',
-  v: 'float w=sin(uT*1.3+instanceMatrix[3].x+position.y*1.1)*.05+sin(uT*3.1+position.x*4.+instanceMatrix[3].z)*.022;transformed.x+=w*position.y*.4;transformed.z+=w*position.y*.25;transformed.y+=sin(uT*2.3+position.x*5.+position.z*4.)*.012;vK=aK;vP=aP;',
+  v: 'float w=sin(uT*1.3+instanceMatrix[3].x+position.y*1.1)*.05+sin(uT*3.1+position.x*4.+instanceMatrix[3].z)*.022;transformed.x+=w*position.y*.4;transformed.z+=w*position.y*.25;transformed.y+=sin(uT*2.3+position.x*5.+position.z*4.)*.012;vK=aK;vP=h2(floor(instanceMatrix[3].xz*.37));',
   color: `float lum=diffuseColor.r;float k=vK.x;vec3 lc=vP<.33?mix(uLA,uLB,k*.6):vP<.66?mix(uLB,uLA,k*.5):mix(uLC,uLA,k*.5);diffuseColor.rgb=lc*(.35+lum*.95)*(.42+.72*vK.y);${CLEAR}`,
 });
 export const litterMat = new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafTexture(), alphaTest: 0.4 });

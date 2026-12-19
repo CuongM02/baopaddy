@@ -4,6 +4,7 @@
  * Mặt trước của mọi món đồ hướng về +z, gốc ở giữa chân đế. */
 import { T3, PI, sin, cos, part, sph, cyl, cone, torus, box, CLS } from './kit.js';
 import { mk, glow } from './materials.js';
+import { star, drum, pot, boatToy } from './wares.js';
 
 const W = CLS.wood,
   ST = CLS.stone,
@@ -227,6 +228,41 @@ export function furn(k) {
       L.push(part(box(0.9, 0.42, 0.5, 0.03), '#a5683a', [0, 0.21, 0], undefined, undefined, W), part(new T3.CylinderGeometry(0.25, 0.25, 0.9, 16, 1, false, 0, PI), '#c98b50', [0, 0.42, 0], [0, 0, PI / 2], [1, 0.6, 1], W));
       for (const x of [-0.3, 0.3]) L.push(part(box(0.06, 0.44, 0.52, 0.01), '#6b6560', [x, 0.22, 0], undefined, undefined, ST), part(torus(0.25, 0.02, 6, 16, PI), '#6b6560', [x, 0.42, 0], [0, PI / 2, 0], [1, 0.6, 1], ST));
       L.push(part(box(0.1, 0.12, 0.03, 0.01), '#f6bd3a', [0, 0.38, 0.26]));
+      break;
+    case 'f_sao':
+      L.push(part(cyl(0.2, 0.22, 0.05, 16), '#5e3820', [0, 0.025, 0], undefined, undefined, W), part(cyl(0.018, 0.022, 1.75, 7), '#b98a48', [0, 0.9, -0.03], undefined, undefined, SW), ...star(0, 1.45, 0.02, 0.34, G));
+      break;
+    case 'f_tho': {
+      const row = (z, w, c) => L.push(part(box(2.2, 0.026, w, 0.004), c, [0, 0.014, z], undefined, undefined, CL));
+      row(0, 1.4, '#a82c1c');
+      for (const s of [-1, 1]) {
+        row(s * 0.62, 0.09, '#2f3445'), row(s * 0.5, 0.05, '#f6bd3a'), row(s * 0.34, 0.07, '#2f3445');
+        for (let i = 0; i < 11; i++) L.push(part(box(0.09, 0.03, 0.09, 0.004), i % 2 ? '#f6f1e4' : '#6fae5a', [-1 + i * 0.2, 0.015, s * 0.425], [0, PI / 4, 0], undefined, CL));
+        for (let i = 0; i < 24; i++) L.push(part(box(0.1, 0.01, 0.012, 0.002), '#f6f1e4', [s * 1.14, 0.008, -0.66 + i * 0.0574], undefined, undefined, CL));
+      }
+      for (let i = 0; i < 7; i++) {
+        const x = -0.9 + i * 0.3;
+        L.push(part(box(0.2, 0.03, 0.2, 0.004), '#f6bd3a', [x, 0.015, 0], [0, PI / 4, 0], undefined, CL), part(box(0.11, 0.034, 0.11, 0.004), '#2f3445', [x, 0.015, 0], [0, PI / 4, 0], undefined, CL));
+      }
+      break;
+    }
+    case 'f_trong':
+      L.push(...drum(0, 0.62, 0, 0.36));
+      for (let i = 0; i < 3; i++) L.push(part(cyl(0.03, 0.04, 0.46, 7), '#5e3820', [Math.cos(i * 2.094) * 0.26, 0.2, Math.sin(i * 2.094) * 0.26], [Math.sin(i * 2.094) * 0.25, 0, -Math.cos(i * 2.094) * 0.25], undefined, W));
+      for (const s of [-1, 1]) L.push(part(cyl(0.015, 0.018, 0.42, 6), '#c98b50', [s * 0.08, 0.91, 0.02], [0, s * 0.5, PI / 2], undefined, W), part(sph(0.035, 8, 6), '#c98b50', [s * 0.08 - 0.2, 0.91, 0.02 + s * 0.1], undefined, undefined, W));
+      break;
+    case 'f_gom':
+      L.push(...pot(0, 0, 0, 1.75));
+      break;
+    case 'f_thuyen':
+      L.push(part(box(0.8, 0.05, 0.36, 0.02), '#5e3820', [0, 0.5, 0], undefined, undefined, W));
+      legs(0.8, 0.36, 0.48, 0.05, '#7c4a28', 0.05);
+      L.push(...boatToy(0, 0.53, 0, 0.95));
+      break;
+    case 'f_phale':
+      L.push(part(cyl(0.2, 0.23, 0.12, 14), '#5e3820', [0, 0.06, 0], undefined, undefined, W), part(cyl(0.17, 0.2, 0.06, 12), '#7d7974', [0, 0.14, 0], undefined, undefined, ST));
+      for (const [x, z, h, r, t] of [[0, 0, 0.72, 0.075, 0], [0.09, 0.03, 0.46, 0.055, -0.3], [-0.09, 0.02, 0.52, 0.055, 0.28], [0.01, 0.09, 0.36, 0.045, 0.05]])
+        G.push(part(cyl(r * 0.85, r * 0.7, h * 0.75, 6), '#59c9dc', [x - Math.sin(t) * h * 0.4, 0.16 + h * 0.375, z], [0, 0, t]), part(cone(r * 0.85, h * 0.28, 6), '#b8f4fa', [x - Math.sin(t) * h * 0.9, 0.16 + h * 0.375 + Math.cos(t) * h * 0.515, z], [0, 0, t]));
       break;
   }
   if (L.length) g.add(mk(L));

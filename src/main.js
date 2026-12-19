@@ -49,6 +49,7 @@ import {
   BUILD,
   PIECES,
   PMATS,
+  SAPS,
   ROOFR,
   WEAR,
   WEAR0,
@@ -118,11 +119,25 @@ import {
   nearStump,
   dug,
   young,
+  sown,
+  PID,
+  BID,
+  SPARE,
+  solidsNear,
+  addTree,
+  dropTree,
+  clearTrees,
+  treeGeo,
 } from './flora.js';
 import { digger, stepStumps, clearStumps, stumpsOut } from './stumps.js';
 import { cracker, stepShards, shardCount } from './rocks.js';
 import { makeCoop } from './mates.js';
-import { frames, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW, ghosts, hushed, setHush, buried, setPal, unpack } from './frame.js';
+import { emote } from './emotes.js';
+import { HOMER, packYard } from './yard.js';
+import { makeFavors, split, JOBS } from './favor.js';
+import { MOUTH, CA, CC, CY, DZ, LAKE, GLADE, NODES, SAOLA, buildCave, buildMouth, caveBump, field, tint } from './cave.js';
+import { makeMarket, marketDay, marketSpot, blockStalls, MARKET, STALLS } from './market.js';
+import { frames, stash, veil, grounds, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW, ghosts, hushed, setHush, buried, setPal, unpack } from './frame.js';
 setFurn(FURN);
 setHush((L) => {
   for (const k of L) if (tiles.get(k)) tiles.get(k).visible = !hushed.has(k);
@@ -167,6 +182,8 @@ const fresh = () => ({
   py: null, // độ cao bàn chân lúc lưu (đang đứng trên tầng mấy của nhà tự ghép)
   nid: 1,
   cut: {}, // id cây/đá đã lấy -> ngày lấy (cây có phần lẻ theo giờ); -1 là đã đào cả gốc, không mọc lại
+  sap: {}, // cây con đang có, chưa trồng: loài -> số lượng
+  tr: [], // cây tự trồng: { i (id), k (loài), x, z, s (dáng to nhỏ), r (góc), w: 1 khi còn là cây con chưa lớn đủ }; tuổi cây nằm trong cut
   idv: 3, // kiểu id cây (3: theo ô lưới trên bản đồ 720 m)
   fg: {}, // id quà đã nhặt -> ngày nhặt
   seen: {}, // vùng đã tới
@@ -175,10 +192,14 @@ const fresh = () => ({
   ani: {}, // tên, chỗ ở, đã làm quen của từng bạn thú
   found: {}, // quà thiên nhiên đã tìm được
   fishN: {}, // cá đã câu
+  job: {}, // việc đang nhận giúp dân làng: id dân -> { i, n } (xem favor.js)
+  cave: {}, // hang pha lê: { seen, n: { số của mỏ: ngày lấy }, pet: ngày vuốt sao la, sao: 1 đã làm quen, ruong: 1 đã mở rương }
+  mk: null, // đã mua bán gì ở phiên chợ hôm nay (xem market.js)
   dish: {}, // món đã nấu
   wx: 0, // thời tiết hôm nay: 0 nắng, 1 mưa
 });
 let G = fresh();
+let yard = null; // đang ghé vườn của bạn chơi cùng: { k (số của bạn), n (tên, đã esc), Y (vườn, xem yard.js) }
 const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
@@ -189,7 +210,7 @@ const load = () => {
 };
 const save = () => {
   if (!playing) return;
-  G.p = inside ? (inside.key == 'home' ? [HOUSE[0], HOUSE[1] + 6] : penFront(inside.key)) : [me.x, me.z];
+  G.p = inside ? (inside.cave ? mouthAt(2.6) : inside.key == 'home' ? [HOUSE[0], HOUSE[1] + 6] : penFront(inside.key)) : [me.x, me.z];
   G.py = !inside && me.on && !(me.F && me.F.own) ? +me.base.toFixed(2) : null; // đứng trong nhà bạn chơi cùng: lần sau mở ra thì đứng dưới đất
   G.vis = vis.join('');
   try {
@@ -258,6 +279,10 @@ const tiles = new Map(),
 scene.add(tg);
 const stage = (t) => (t.g >= 1 ? 3 : t.g > 0.5 ? 2 : t.g > 0.12 ? 1 : 0);
 const spinners = new Set(); // cánh quạt cối xay gió đang quay
+/** Các ô đang hiện: vườn mình, hoặc vườn của bạn đang ghé. Luật chơi (lớn lên, quạ, lưu) luôn dùng G.tiles. */
+const land = () => (yard ? yard.Y.t : G.tiles);
+/** Ô trong vườn mình vừa đổi: vẽ lại, trừ khi đang xem vườn của bạn. */
+const drawMine = (k) => yard || draw(k);
 function draw(k) {
   const o = tiles.get(k);
   if (o) {
@@ -267,7 +292,7 @@ function draw(k) {
     const fi = fires.findIndex((f) => f.k == k);
     if (fi >= 0) fires.splice(fi, 1);
   }
-  const t = G.tiles[k];
+  const t = land()[k];
   markTile(k, !!t);
   if (!t) return;
   const [i, j] = k.split(',').map(Number),
@@ -319,7 +344,7 @@ function draw(k) {
       [-1, 0],
       [0, -1],
     ])
-      if ((G.tiles[i + a + ',' + (j + b)] || {}).t == 'fence')
+      if ((land()[i + a + ',' + (j + b)] || {}).t == 'fence')
         for (const y of [0.35, 0.7])
           L.push(part(a ? box(T / 2, 0.09, 0.06) : box(0.06, 0.09, T / 2), '#c98b50', [(a * T) / 4, y, (b * T) / 4]));
     g.add(mk(L));
@@ -408,7 +433,7 @@ const around = (k) => {
   return [k, i + 1 + ',' + j, i - 1 + ',' + j, i + ',' + (j + 1), i + ',' + (j - 1)];
 };
 const redraw = (k) => {
-  for (const q of around(k)) if (q == k || (G.tiles[q] || {}).t == 'fence') draw(q);
+  for (const q of around(k)) if (q == k || (land()[q] || {}).t == 'fence') draw(q);
 };
 const SOLIDS = ['tree', 'bamboo', 'cactus', 'rock'];
 /** Góc quay của đồ đặt trên ô: bản lưu cũ ghi radian, bản mới ghi số lần quay 90 độ. */
@@ -422,17 +447,19 @@ function footY(i, j, w, d) {
 }
 /** Ô gốc và kích thước của công trình chiếm ô k (hoặc null). */
 function buildAt(k) {
-  let t = G.tiles[k];
+  let t = land()[k];
   if (!t) return null;
   if (t.t == 'occ') {
     k = t.at;
-    t = G.tiles[k];
+    t = land()[k];
   }
   if (!t) return null;
   if (t.t == 'b') return { k, t, b: t.b };
   if (BUILD[t.t]) return { k, t, b: t.t };
   return null;
 }
+/** Cây của bạn chơi cùng không cản mình cuốc, xây (chỗ mình làm thì cây đó ẩn đi). */
+const mineS = (s) => (s && s.id < BID ? s : null);
 /** Ô k có cuốc hoặc đặt đồ được không: đất bằng, không ngập, không vướng cây đá nhà cửa. */
 const free = (k) => {
   const [i, j] = k.split(',').map(Number),
@@ -450,8 +477,8 @@ const free = (k) => {
   return (
     hypot(x - POND[0], z - POND[1]) > PR + 1.1 &&
     col.every((c) => hypot(c[0] - x, c[1] - z) > c[2] + 0.35) &&
-    !nearSolid(x, z, 0.35, SOLIDS) &&
-    !nearStump(x, z, 0.35) &&
+    !mineS(nearSolid(x, z, 0.35, SOLIDS)) &&
+    !mineS(nearStump(x, z, 0.35)) &&
     !fordAt(x, z)
   );
 };
@@ -686,7 +713,9 @@ function dayPlan(f) {
 /** Khung giờ hiện tại và chỗ phải đến. Mưa, tuyết thì về nhà trú. */
 function plan(f) {
   const h = (G.h + f.off + 24) % 24,
-    S = f.V.spots;
+    m = f.mk && marketSpot(f.v.id, G.h);
+  if (m) return market.live() ? ['cho', m] : ['ve', f.away];
+  const S = f.V.spots;
   let slot = 'ngu';
   for (const [t, k] of DAY) if (h >= t) slot = k;
   if (G.wx && slot != 'ngu') slot = 'nha';
@@ -697,15 +726,36 @@ function plan(f) {
 }
 /** Hai người cùng một chỗ thì đứng lệch sang hai bên. */
 function goal(f, s) {
+  if (s.one) return [s.x, s.z];
   const sd = f.j % 2 ? 0.8 : -0.8;
   return [s.x + cos(s.ry) * sd, s.z - sin(s.ry) * sd];
 }
 const PADDY = ['cấy lúa', 'làm cỏ lúa', 'gặt lúa', 'dọn ruộng'];
 const actOf = (s) => (s.k == 'paddy' ? PADDY[G.sea] : s.act);
+/** Ngày chợ phiên: người có sạp và người đi chơi chợ tới cổng Làng Lúa rồi đi bộ vào; tan chợ thì ra cổng, về làng mình. */
+function toMarket(f) {
+  const go = market.live() && marketSpot(f.v.id, G.h);
+  if (go && !f.mk) {
+    f.mk = 1;
+    f.V0 = f.V;
+    f.back = [f.x, f.z];
+    if (f.V != MARKET.V) [f.x, f.z] = [MARKET.gate[0] + rr(-1.5, 1.5), MARKET.gate[1] + rr(-1.5, 1.5)];
+    f.V = MARKET.V;
+    f.away = { x: f.x, z: f.z, ry: PI, pose: 'idle', act: 'về', k: 'cho', one: 1 };
+    f.s = null;
+  } else if (f.mk && !go && f.slot == 've' && f.arr) {
+    f.mk = 0;
+    f.V = f.V0;
+    f.s = f.slot = null;
+    if (f.V != MARKET.V) [f.x, f.z] = f.back;
+    [f.tx, f.tz] = [f.x, f.z];
+  }
+}
 /** Đang làm gì, để hiện khi đứng cạnh và trên bản đồ. */
 function doing(f) {
   if (!f.s) return '';
-  if (!f.arr) return { ngu: 'đang về nhà ngủ', nha: 'đang về nhà', san: 'đang ra ' + f.s.at, san2: 'đang ra ' + f.s.at }[f.slot] || 'đang đi làm';
+  if (f.slot == 've') return 'đang về nhà';
+  if (!f.arr) return { cho: 'đang đi chợ', ngu: 'đang về nhà ngủ', nha: 'đang về nhà', san: 'đang ra ' + f.s.at, san2: 'đang ra ' + f.s.at }[f.slot] || 'đang đi làm';
   if (f.slot == 'nha' && G.wx) return 'đang trú mưa';
   return 'đang ' + actOf(f.s);
 }
@@ -723,7 +773,7 @@ function farmModel(k, i) {
 }
 /** Chỗ thú nuôi ra vào: trước cửa chuồng. */
 function penFront(bk) {
-  const bt = G.tiles[bk];
+  const bt = land()[bk];
   if (!bt) return [HOUSE[0], HOUSE[1] + 8];
   const [i, j] = bk.split(',').map(Number),
     w = bt.w || 1,
@@ -903,7 +953,7 @@ const seenN = () => Object.keys(G.seen).length,
   qProg = (q) => (q[0] == 'seen' ? seenN() : q[0] == 'kinds' ? kindsN() : G.qn);
 function ui() {
   $('#coin span').textContent = G.coin;
-  $('#day').textContent = `Ngày ${G.day}, mùa ${SEA[G.sea]}${G.wx ? (G.sea == 3 ? ', tuyết rơi' : ', mưa') : ''}`;
+  $('#day').textContent = `Ngày ${G.day}, mùa ${SEA[G.sea]}${G.wx ? (G.sea == 3 ? ', tuyết rơi' : ', mưa') : ''}${marketDay(G.day) && G.h < 17 ? ', có chợ phiên' : ''}`;
   $('#water i').style.width = (G.water / WMAX) * 100 + '%';
   slots.forEach((b, i) => {
     const n = G.seed[ITEMS[i].k];
@@ -912,6 +962,7 @@ function ui() {
       b.classList.toggle('zero', !n);
     }
   });
+  favor.draw();
   const q = QUEST[G.q];
   $('#quest').hidden = !q;
   if (q) $('#qt').textContent = `${q[2]}${q[1] > 1 ? ` (${min(qProg(q), q[1])}/${q[1]})` : ''}`;
@@ -937,6 +988,7 @@ const float = (x, y, z, h) => {
 };
 const say = (h) => float(me.x, 1.7 + me.y, me.z, h);
 function bump(e) {
+  favor.event(e);
   const q = QUEST[G.q];
   if (q && q[0] == e) {
     if (e != 'seen' && e != 'kinds') G.qn++;
@@ -956,7 +1008,7 @@ function bump(e) {
   }
   ui();
 }
-const DLG = ['#set', '#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop'];
+const DLG = ['#set', '#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop', '#ask', '#cho'];
 const modal = () => DLG.some((d) => !$(d).hidden);
 
 /* ---------- nguyên liệu và công thức ---------- */
@@ -973,6 +1025,64 @@ function spend(need) {
       else G.prod[k == 'ca' ? fishIn()[0] : k]--;
     }
 }
+/* Món viết kèm kiểu (xem split trong favor.js): 'm:tre' cây tre, 's:bi' hạt bí, 'sap:maple' cây con. */
+const haveX = (k) => {
+  const [t, q] = split(k);
+  return t == 's' ? G.seed[q] || 0 : t == 'sap' ? G.sap[q] || 0 : t == 'f' ? G.furn[q] || 0 : have(q);
+};
+const labelX = (k) => {
+  const [t, q] = split(k);
+  return t == 's' ? (CROPS[q] ? 'hạt ' + CROPS[q].n : RNAME[q]).toLowerCase() : t == 'sap' ? SAPS[q].n.toLowerCase() : t == 'f' ? FURN[q].n.toLowerCase() : t == 'w' ? WEAR[q].n.toLowerCase() : nameOf(q);
+};
+function giveX(k, n) {
+  const [t, q] = split(k),
+    box = { s: G.seed, sap: G.sap, f: G.furn, m: G.res, g: G.prod }[t];
+  if (t == 'w') G.wear.includes(q) || G.wear.push(q);
+  else box[q] = (box[q] || 0) + n;
+}
+const MPRICE = { go: 5, tre: 5, da: 4, soi: 4, set: 6, cat: 5, nhua: 10, quang: 16, hoa: 6, pha: 45 };
+const priceX = (k) => (split(k)[0] == 'm' ? MPRICE[split(k)[1]] : goods(split(k)[1]).sell);
+const favor = makeFavors({
+  G: () => G,
+  have: haveX,
+  take: (k, n) => spend({ [split(k)[1]]: n }),
+  give: giveX,
+  label: labelX,
+  nameOf: labelX,
+  price: priceX,
+  hearts: (id) => hearts(id),
+  place: (id) => placeOf(VIL.find((v) => v.id == id)),
+  say: (s) => say(s),
+  toast: (...a) => toast(...a),
+  talkBox: (v, t) => talkBox(v, t),
+  took: () => SFX.pop(),
+  done: (v) => {
+    SFX.big();
+    bump('favor');
+    teach(v);
+    const f = folk.find((q) => q.v == v);
+    if (f) for (let i = 0; i < 3; i++) setTimeout(() => float(f.x + (i - 1) * 0.3, H(f.x, f.z) + 1.6, f.z, heart), i * 150);
+  },
+});
+/** Người này sống ở đâu (hôm nay đi chợ phiên thì ở chợ). */
+function placeOf(v) {
+  const f = folk.find((q) => q.v == v);
+  if (f && f.mk) return 'chợ phiên Làng Lúa';
+  return v.at == 'home' ? 'gần vườn nhà' : v.at.startsWith('v:') ? VILLAGES.find((q) => q.k == v.at.slice(2)).n : v.at == 'shore' ? 'bờ Hồ Gương' : BIOMES[B[v.at]].n;
+}
+const market = makeMarket({
+  scene,
+  G: () => G,
+  have: haveX,
+  take: (k, n) => spend({ [split(k)[1]]: n }),
+  give: (k, n) => (giveX(k, n), SFX.coin()),
+  label: (k) => labelX(k)[0].toUpperCase() + labelX(k).slice(1),
+  price: priceX,
+  toast: (...a) => toast(...a),
+  ui: () => ui(),
+  sold: () => (SFX.coin(), bump('sell')),
+  visited: () => (SFX.big(), bump('cho')),
+});
 const needTxt = (need) =>
   Object.entries(need)
     .map(([k, n]) => `<span class="${have(k) >= n ? '' : 'miss'}">${n} ${nameOf(k)} (${have(k)})</span>`)
@@ -1223,6 +1333,13 @@ function buildMenu() {
             : '<p class="lead">Chưa có món nào trong kho. Đóng nội thất ở bàn chế tạo (cạnh nhà sàn).</p>'
         }`
       : '') +
+    `<h3>Trồng cây</h3>${
+      sapL().length
+        ? sapL()
+            .map(([k, n]) => `<div class="row">${SAPS[k].ic}<div>${SAPS[k].n} <em>×${n}</em></div><button data-c="${k}">Trồng</button></div>`)
+            .join('')
+        : '<p class="lead">Chưa có cây con. Chặt cây xong, cầm cuốc đào gốc lên là có một cây con để trồng.</p>'
+    }` +
     '<h3>Công trình dựng sẵn</h3><p class="lead">Chọn công trình rồi đi tới chỗ muốn đặt. ' +
     (touch ? 'Bấm Làm để xây, Xoay để xoay, bấm dòng nhắc phía trên để thôi' : 'E hoặc bấm chuột để xây, R để xoay, Esc để thôi') +
     '. Dùng rìu để dỡ (được trả lại nguyên liệu).</p>' +
@@ -1236,10 +1353,11 @@ function buildMenu() {
   $('#build').hidden = false;
 }
 $('#buildL').onclick = (e) => {
-  const b = e.target.closest('[data-k],[data-g],[data-f]');
+  const b = e.target.closest('[data-k],[data-g],[data-f],[data-c]');
   if (!b) return;
   $('#build').hidden = true;
-  if (b.dataset.g) startGhep(b.dataset.g);
+  if (b.dataset.c) startPlant(b.dataset.c);
+  else if (b.dataset.g) startGhep(b.dataset.g);
   else if (b.dataset.f) startItem(b.dataset.f);
   else startBuild(b.dataset.k);
 };
@@ -1255,12 +1373,31 @@ function startBuild(k) {
   $('#buildTip').hidden = false;
   $('#buildTip').innerHTML = `Đang xây <b>${BUILD[k].n}</b>: ${touch ? 'bấm Làm để đặt, bấm vào đây để thôi' : 'E đặt, R xoay, Esc thôi'}`;
 }
+const sapL = () => Object.entries(G.sap).filter((e) => e[1] > 0 && SAPS[e[0]]),
+  sapN = (k) => SAPS[k].n.toLowerCase();
+/** Chọn chỗ trồng cây con loài k: dùng chung chế độ xây, hình mờ là cây non. */
+function startPlant(k) {
+  if (yard) return toast('Về vườn mình rồi hãy trồng', 'Đang ở vườn của ' + yard.n, SAPS[k].ic);
+  if (inside) return toast('Ra ngoài trời mới trồng được', SAPS[k].n, SAPS[k].ic);
+  stopFish();
+  if (furnish) endFurn();
+  endBuild();
+  build = { k, r: 0, cay: 1 };
+  ghost = new T3.Group();
+  ghost.add(new T3.Mesh(treeGeo(k), ghostOK));
+  ghost.scale.setScalar(0.3);
+  ghostOf(ghost, ghostOK);
+  scene.add(ghost);
+  $('#buildTip').hidden = false;
+  $('#buildTip').innerHTML = `Đang trồng <b>${SAPS[k].n}</b>: ${touch ? 'bấm Làm để trồng, bấm vào đây để thôi' : 'E trồng, Esc thôi'}`;
+}
 function endBuild() {
   if (ghep) endGhep();
   build = null;
   if (ghost) scene.remove(ghost);
   ghost = null;
   $('#buildTip').hidden = true;
+  yardTip();
   lastCtx = '';
 }
 /* ---------- tự ghép nhà từng mảnh (luật ghép ở frame.js, mô hình ở pieces.js) ---------- */
@@ -1588,8 +1725,8 @@ function giveBench() {
       }
 }
 const nearBench = (r = 2.6) =>
-  Object.keys(G.tiles).some((k) => {
-    if (G.tiles[k].t != 'ban') return false;
+  Object.keys(land()).some((k) => {
+    if (land()[k].t != 'ban') return false;
     const [i, j] = k.split(',').map(Number);
     return hypot(i * T - me.x, j * T - me.z) < r;
   });
@@ -1603,8 +1740,10 @@ function craftHere() {
 /** Phím B: ngoài trời là xây dựng, trong nhà là bày nội thất. */
 function buildKey() {
   if (!playing || modal()) return;
+  if (inside && inside.cave) return toast('Trong hang không xây được', 'Ra ngoài trời đã', IC.pha);
   if (inside) return furnish ? endFurn() : furnMenu();
   if (furnish) return endFurn();
+  if (yard) return toast('Về vườn mình rồi hãy xây', 'Đang ở vườn của ' + yard.n, IC.home || IC.qua);
   build || ghep ? endBuild() : buildMenu();
 }
 
@@ -1697,10 +1836,18 @@ function enterHouse(key, at) {
 /** Gỡ căn phòng, hiện lại vỏ nhà (không dời người chơi). */
 function leaveRoom() {
   if (furnish) endFurn();
-  inside.R.g.traverse((o) => o.isMesh && o.geometry.dispose());
-  scene.remove(inside.R.g);
-  shellOf(inside.key, true);
-  setHole(null);
+  if (inside.cave) {
+    cave.g.visible = false;
+    for (const l of PL) {
+      l.color.set(0xff9448);
+      l.distance = 11;
+    }
+  } else {
+    inside.R.g.traverse((o) => o.isMesh && o.geometry.dispose());
+    scene.remove(inside.R.g);
+    shellOf(inside.key, true);
+    setHole(null);
+  }
   inside = null;
   roomL.intensity = 0;
   curB = -1;
@@ -1715,6 +1862,7 @@ function doorOut(key) {
 }
 function exitHouse() {
   if (!inside) return;
+  if (inside.cave) return leaveCave(true);
   const o = doorOut(inside.key);
   leaveRoom();
   [me.x, me.z, me.ry] = o;
@@ -1869,6 +2017,7 @@ function placeFurn() {
 }
 /** Va chạm trong phòng: tường (chừa ô cửa) và đồ đạc (trừ thảm). */
 function roomBump(x, z, r) {
+  if (inside.cave) return toW(...caveBump(...toL(x, z), r));
   const hw = inside.w / 2 - r,
     hd = inside.d / 2 - r;
   let [lx, lz] = toL(x, z);
@@ -1892,6 +2041,7 @@ function roomBump(x, z, r) {
 }
 /** Vị trí đặt công trình trước mặt: ô gốc, kích thước, có đặt được không và vì sao. */
 function placeSpot() {
+  if (build.cay) return plantSpot();
   const [w, d] = fpOf(build.k, build.r),
     dist = 1 + (max(w, d) * T) / 2,
     cx = me.x + sin(me.ry) * dist,
@@ -1899,7 +2049,7 @@ function placeSpot() {
     i0 = Math.round(cx / T - (w - 1) / 2),
     j0 = Math.round(cz / T - (d - 1) / 2);
   let ok = true,
-    stump = false,
+    stump = null,
     lo = 99,
     hi = -99;
   for (let a = 0; a < w; a++)
@@ -1909,14 +2059,79 @@ function placeSpot() {
       lo = min(lo, y);
       hi = max(hi, y);
       if (G.tiles[k] || !free(k)) ok = false;
-      if (nearStump((i0 + a) * T, (j0 + b) * T, 0.35)) stump = true;
+      stump ||= nearStump((i0 + a) * T, (j0 + b) * T, 0.35);
       if (hypot((i0 + a) * T - me.x, (j0 + b) * T - me.z) < 0.5) ok = false;
     }
   if (w * d > 1 && hi - lo > 0.7) ok = false;
   const afford = G.seed[build.k] > 0 || enough(BUILD[build.k].need);
   return { i0, j0, w, d, ok: ok && afford, afford, stump, cx: (i0 + (w - 1) / 2) * T, cz: (j0 + (d - 1) / 2) * T, y: (lo + hi) / 2 };
 }
+/** Vì sao không trồng cây ở (x, z) được; rỗng là trồng được. Chừa chỗ rộng hơn công trình vì cây sẽ lớn. */
+function plantWhy(x, z) {
+  const k = Math.round(x / T) + ',' + Math.round(z / T),
+    st = nearStump(x, z, 1.3);
+  if (G.tr.length >= SPARE) return `Đã đủ ${SPARE} cây tự trồng, đào bớt rồi trồng tiếp`;
+  if (villageNear(x, z, 2)) return 'Đất của làng, không trồng được';
+  if ((abs(x - HOUSE[0]) < 4.8 && z - HOUSE[1] > -4.2 && z - HOUSE[1] < 7) || covers(x, z, 1)) return 'Sát nhà quá';
+  if (st) return st.sown ? 'Sát cây con khác quá' : 'Sát gốc cây quá, đào lên đã';
+  if (nearSolid(x, z, 1.1, SOLIDS)) return 'Sát cây hoặc đá khác quá';
+  if (hypot(x - SHOP[0], z - SHOP[1] - 1.5) < 2 || folk.some((f) => !f.V && hypot(f.x - x, f.z - z) < 1.6)) return 'Chừa lối đi cho mọi người';
+  if (G.tiles[k] || !free(k) || col.some((c) => hypot(c[0] - x, c[1] - z) < c[2] + 0.8)) return 'Chỗ này không trồng được';
+  return '';
+}
+function plantSpot() {
+  const i0 = Math.round((me.x + sin(me.ry) * 1.6) / T),
+    j0 = Math.round((me.z + cos(me.ry) * 1.6) / T),
+    cx = i0 * T,
+    cz = j0 * T,
+    why = plantWhy(cx, cz);
+  return { i0, j0, w: 1, d: 1, ok: !why, why, cx, cz, y: H(cx, cz) };
+}
+/** Trồng cây con trước mặt. Cây lớn dần như cây mọc lại từ gốc (regrow), chỉ khác là hiện ngay từ đầu. */
+function plant() {
+  const p = plantSpot(),
+    k = build.k;
+  if (!p.ok || !(G.sap[k] > 0)) return SFX.no();
+  const t = { i: PID + G.nid++, k, x: p.cx, z: p.cz, s: Math.round((0.1 + Math.random() * 0.7) * 100) / 100, r: Math.round(Math.random() * 628) / 100, w: 1 };
+  if (!addTree({ id: t.i, k, x: t.x, z: t.z, s: t.s, ry: t.r })) return SFX.no();
+  G.sap[k]--;
+  G.tr.push(t);
+  G.cut[t.i] = clock();
+  cut.add(t.i);
+  sown.add(t.i);
+  regrow();
+  SFX.dig();
+  burst(p.cx, p.y + 0.2, p.cz, [...SOIL, ...leafC(k)], 16, 1.8, 1.8);
+  if (!(G.sap[k] > 0)) endBuild();
+  if (G.tr.length == 1) toast('Đã trồng cây', 'Khoảng 4 ngày nữa là lớn', SAPS[k].ic);
+  bump('trong');
+  ui();
+}
+/** Cây tự trồng đã lớn hoặc bị chặt: từ đây coi như cây thường, chặt đi thì có gốc. */
+function unsow(id) {
+  if (!sown.delete(id)) return;
+  const t = G.tr.find((q) => q.i == id);
+  if (t) delete t.w;
+}
+/** Bỏ hẳn một cây tự trồng khỏi đất. */
+function untree(id) {
+  G.tr = G.tr.filter((q) => q.i != id);
+  delete G.cut[id];
+  cut.delete(id);
+  young.delete(id);
+  dropTree(id);
+}
+/** Nhổ cây con đã trồng, lấy lại vào gùi. */
+function pullTree(s) {
+  untree(s.id);
+  G.sap[s.sp] = (G.sap[s.sp] || 0) + 1;
+  SFX.dig();
+  burst(s.x, H(s.x, s.z) + 0.2, s.z, SOIL, 14, 1.8, 1.6);
+  float(s.x, H(s.x, s.z) + 1.3, s.z, `+1 ${sapN(s.sp)}`);
+  ui();
+}
 function place() {
+  if (build.cay) return plant();
   const p = placeSpot(),
     k = build.k,
     B0 = BUILD[k];
@@ -1975,7 +2190,7 @@ function ward() {
     part_ = (p) =>
       Object.entries(WEAR)
         .filter(([, w]) => w.part == p)
-        .map(([k, w]) => (G.wear.includes(k) ? btn(p, k, w.n, L[p] == k) : `<button disabled title="May ở bàn chế tạo">${w.n} 🔒</button>`))
+        .map(([k, w]) => (G.wear.includes(k) ? btn(p, k, w.n, L[p] == k) : `<button disabled title="${w.cho ? 'Mua ở chợ phiên' : 'May ở bàn chế tạo'}">${w.n} 🔒</button>`))
         .join('');
   $('#wardL').innerHTML =
     `<h3>Loài</h3><div class="chips">${Object.entries(SPECIES)
@@ -2016,6 +2231,7 @@ function bagItems() {
   for (const [k, m] of Object.entries(MATS)) if (G.res[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: m.n, c: G.res[k], info: m.from });
   for (const [k, v] of Object.entries(G.prod)) if (v > 0) L.push({ g: 'food', k, ic: icOf(k), n: goods(k).n, c: v, info: `Bán ${goods(k).sell} xu một cái` });
   for (const k of ['moi', 'phan']) if (G.seed[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: RNAME[k], c: G.seed[k], info: k == 'moi' ? 'Tự dùng khi thả câu' : 'Tự bón khi gieo hạt' });
+  for (const [k, n] of sapL()) L.push({ g: 'mat', k: 'cay:' + k, ic: SAPS[k].ic, n: SAPS[k].n, c: n, info: 'Trồng xuống đất, khoảng 4 ngày là lớn', use: `<button data-c="${k}">Trồng</button>` });
   for (const [k, n] of Object.entries(G.furn)) if (n > 0) L.push({ g: 'furn', k, ic: IC[k], n: FURN[k].n, c: n, info: 'Nội thất: vào nhà, bấm B để bày' });
   return L;
 }
@@ -2035,7 +2251,7 @@ function bag() {
     return o ? `<button class="slot ${bagSel == o.k ? 'pick' : ''}" data-s="${o.k}" title="${o.n}">${o.ic}<i>${o.c}</i></button>` : '<button class="slot empty" tabindex="-1"></button>';
   }).join('');
   const o = L.find((q) => q.k == bagSel);
-  $('#bagInfo').innerHTML = o ? `<b>${o.n}</b> ×${o.c}<br>${o.info}` : L.length ? 'Chọn một ô để xem món đồ.' : 'Gùi đang trống. Chặt cây, đập đá, thu hoạch để có đồ.';
+  $('#bagInfo').innerHTML = o ? `${o.use || ''}<b>${o.n}</b> ×${o.c}<br>${o.info}` : L.length ? 'Chọn một ô để xem món đồ.' : 'Gùi đang trống. Chặt cây, đập đá, thu hoạch để có đồ.';
   $('#bagBar').innerHTML = ITEMS.map((t, i) => {
     const c = i >= NT ? G.seed[t.k] || 0 : '';
     return `<button class="slot bar ${i == sel ? 'on' : ''} ${i >= NT && !c ? 'zero' : ''}" data-b="${i}" title="${t.n}">${t.ic}<s>${i + 1}</s>${c !== '' ? `<i>${c}</i>` : ''}</button>`;
@@ -2051,6 +2267,12 @@ $('#bagTabs').onclick = (e) => {
 $('#bagGrid').onclick = (e) => {
   const b = e.target.closest('[data-s]');
   if (b) ((bagSel = bagSel == b.dataset.s ? null : b.dataset.s), bag());
+};
+$('#bagInfo').onclick = (e) => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  $('#bag').hidden = true;
+  startPlant(b.dataset.c);
 };
 $('#bagBar').onclick = (e) => {
   const b = e.target.closest('[data-b]');
@@ -2077,10 +2299,17 @@ function talk(f) {
   const v = f.v,
     g = (G.vil[v.id] ||= { pts: 0, talk: 0, gift: 0 });
   f.face = 4;
+  const job = favor.meet(v);
   let txt;
-  if (!g.met) {
+  if (job) {
+    g.met = 1;
+    txt = job === true ? '' : job;
+  } else if (!g.met) {
     g.met = 1;
     txt = v.hi;
+  } else if (f.slot == 'cho' && f.arr) {
+    const s = market.stallOf(v.id);
+    txt = s ? s.hi : 'Chợ phiên đông vui ghê! Đi một vòng rồi hãy mua nha.';
   } else if (f.V && f.s && Math.random() < 0.35) {
     // câu nói theo việc đang làm trong ngày
     const S = f.V.spots,
@@ -2109,9 +2338,9 @@ function talk(f) {
     g.pts++;
     bump('talk');
   }
-  talkBox(v, txt);
+  if (txt) talkBox(v, txt);
   SFX.pet();
-  teach(v);
+  if (txt) teach(v);
 }
 let giftTo = null;
 function gift(f) {
@@ -2179,6 +2408,7 @@ function book() {
     nRec = Object.keys(RECIPES).filter(known).length;
   $('#bookL').innerHTML =
     `<p class="lead">Đã tới ${seenN()}/9 vùng, tìm được ${kindsN()}/9 loại quà, câu được ${Object.keys(G.fishN).length}/${Object.keys(FISH).length} loại cá, biết ${nRec}/${Object.keys(RECIPES).length} công thức.</p>` +
+    (Object.keys(G.job).length ? sec('Việc đang nhận giúp', favor.cards()) : '') +
     sec(
       'Dân làng',
       VIL.map((v) => {
@@ -2212,11 +2442,18 @@ function book() {
       pets
         .filter((p) => (G.ani[p.id] || {}).f || p.farm || p.bud)
         .map((p) => `<div class="card">${IC[p.kind] || ''}<b>${p.n}</b><small>${p.rare || 'Bạn ' + KINDN[p.kind]}, ${p.tr}</small></div>`)
+        .concat(G.cave.sao ? `<div class="card">${IC.deer || ''}<b>Sao la</b><small>Thú rất hiếm, sống trong Hang Pha Lê</small></div>` : [])
         .join('') || '<p>Vuốt ve một bạn thú để làm quen.</p>',
     );
   $('#book').hidden = false;
 }
 $('#bBook').onclick = book;
+$('#bookL').onclick = (e) => {
+  const b = e.target.closest('[data-drop]');
+  if (!b) return;
+  favor.drop(b.dataset.drop);
+  book();
+};
 
 /* ---------- bản đồ: sương mù che chỗ chưa đi tới ---------- */
 const FOGN = 60,
@@ -2290,13 +2527,16 @@ function pin(g, x, y, c, s = 5) {
 const marks = () => [
   [HOUSE[0], HOUSE[1], '#e2502e'],
   [SHOP[0], SHOP[1], '#ffc94a'],
-  ...Object.entries(G.tiles)
+  ...Object.entries(land())
     .filter(([, t]) => t.t == 'tent' || t.t == 'fire')
     .map(([k, t]) => {
       const [i, j] = k.split(',');
       return [i * T, j * T, t.t == 'tent' ? '#fff3d9' : '#ff8a3c'];
     }),
   ...G.st.map((d) => [d.x, d.z, '#d08a4a']), // nhà tự ghép
+  ...(G.cave.seen ? [[MOUTH.x, MOUTH.z, '#48d0dc']] : []), // hang pha lê
+  ...(market.live() ? [[MARKET.x, MARKET.z, '#f07aa8']] : []), // chợ phiên đang họp
+  ...favor.targets().map((id) => folk.find((f) => f.v.id == id)).map((f) => [f.x, f.z, '#4fae5a']), // người đang đợi mình
   ...coop.homes(), // nhà của bạn chơi cùng, màu áo của từng người
   ...coop.pins(), // bạn chơi cùng, màu áo của từng người
 ];
@@ -2426,6 +2666,17 @@ function drawBig() {
     bctx.fillStyle = '#ffe9a8';
     bctx.fillText(V.n, px, ty);
   }
+  for (const [on, t, p, c] of [
+    [market.live(), 'Chợ phiên', MARKET, '#ffd0e4'],
+    [G.cave.seen, 'Hang Pha Lê', MOUTH, '#bdf6fa'],
+  ])
+    if (on) {
+      bctx.lineWidth = S * 0.007;
+      bctx.strokeStyle = '#22334dcc';
+      bctx.strokeText(t, X(p.x), Z(p.z) - S * 0.018);
+      bctx.fillStyle = c;
+      bctx.fillText(t, X(p.x), Z(p.z) - S * 0.018);
+    }
   // phóng gần: dân làng đang ở đâu (người đã vào nhà ngủ thì không hiện)
   if (mz >= 2.5)
     for (const f of folk)
@@ -2503,13 +2754,13 @@ let target = null;
 const tileNear = (type, r) => {
   let best = null,
     bd = r;
-  for (const k in G.tiles)
-    if (G.tiles[k].t == type) {
+  for (const k in land())
+    if (land()[k].t == type) {
       const [i, j] = k.split(',').map(Number),
         d = hypot(i * T - me.x, j * T - me.z);
       if (d < bd) {
         bd = d;
-        best = { k, x: i * T, z: j * T, t: G.tiles[k] };
+        best = { k, x: i * T, z: j * T, t: land()[k] };
       }
     }
   return best;
@@ -2533,7 +2784,7 @@ function castSpot() {
   return null;
 }
 function ctx() {
-  if (inside) return ctxIn();
+  if (inside) return inside.cave ? ctxCave() : ctxIn();
   if (me.up) return null; // trên hiên, bậc thang nhà sàn: không cuốc, không xây
   if (ghep) return ctxGhep();
   if (furnish) {
@@ -2542,7 +2793,8 @@ function ctx() {
   }
   if (build) {
     const p = placeSpot();
-    return { n: p.ok ? 'Xây ' + BUILD[build.k].n.toLowerCase() : !p.afford ? 'Thiếu nguyên liệu' : p.stump ? 'Vướng gốc cây, đào lên đã' : 'Chỗ này không xây được', f: place, alt: { n: 'Xoay', f: rotB }, build: 1 };
+    if (build.cay) return { n: p.ok ? 'Trồng ' + sapN(build.k) : p.why, f: place, build: 1, ok: p.ok };
+    return { n: p.ok ? 'Xây ' + BUILD[build.k].n.toLowerCase() : !p.afford ? 'Thiếu nguyên liệu' : p.stump ? (p.stump.sown ? 'Vướng cây con, nhổ lên đã' : 'Vướng gốc cây, đào lên đã') : 'Chỗ này không xây được', f: place, alt: { n: 'Xoay', f: rotB }, build: 1 };
   }
   if (me.ride) return { n: 'Xuống trâu', f: dismount, alt: { n: 'Xuống trâu', f: dismount } };
   if (me.sit)
@@ -2558,6 +2810,13 @@ function ctx() {
 
   // dân làng
   const vf = folk.filter((f) => f.m.root.visible && near(f.x, f.z, 1.6)).sort((a, b) => hypot(a.x - me.x, a.z - me.z) - hypot(b.x - me.x, b.z - me.z))[0];
+  // chợ phiên: đang quay mặt về sạp nào thì xem sạp đó, dù có khách đứng sát bên
+  const bs = market.isOpen() && folk.find((f) => f.slot == 'cho' && f.arr && market.stallOf(f.v.id) && near(f.x, f.z, 2.5) && cos(me.ry - atan2(f.x - me.x, f.z - me.z)) > 0.6);
+  if (bs) {
+    const wait = favor.mark(bs.v.id);
+    return { n: 'Xem sạp của ' + bs.v.n, f: () => ((bs.face = 4), market.open(bs.v.id)), alt: { n: wait ? (wait == 2 ? 'Giao đồ' : 'Hỏi thăm (đang cần giúp)') : 'Trò chuyện', f: () => talk(bs) } };
+  }
+  if (vf && favor.mark(vf.v.id)) return { n: (favor.mark(vf.v.id) == 2 ? (favor.parcel(vf.v.id) ? 'Đưa đồ cho ' : 'Báo xong việc với ') : 'Hỏi thăm ') + vf.v.n + (favor.mark(vf.v.id) == 2 ? '' : ' (đang cần giúp)'), f: () => talk(vf), alt: { n: 'Tặng quà', f: () => gift(vf) } };
   if (vf) return { n: 'Trò chuyện với ' + vf.v.n + (vf.V && vf.arr ? ` (${doing(vf)})` : ''), f: () => talk(vf), alt: { n: 'Tặng quà', f: () => gift(vf) } };
   const tent = tileNear('tent', 1.9);
   if (tent) return { n: 'Ngủ trong lều', f: () => sleep(tent) };
@@ -2573,7 +2832,7 @@ function ctx() {
     else if (a.kind == 'hen' || a.kind == 'rab') alt = { n: 'Bế ' + a.n, f: () => carry(a) };
     else if (a.farm && ready(a.farm)) alt = { n: { ga: 'Nhặt trứng', bo: 'Vắt sữa', cuu: 'Xén lông' }[a.kind], f: () => collect(a) };
     else if (a.bud) alt = a.bud.mode == 'theo' ? { n: 'Ở nhà trông vườn', f: () => setMode(a, 'trong') } : { n: 'Đi theo mình', f: () => setMode(a, 'theo') };
-    return { n: 'Vuốt ve ' + a.n, f: () => pet(a), alt, ren: a.vil ? null : a };
+    return { n: 'Vuốt ve ' + a.n, f: () => pet(a), alt, ren: a.vil || a.pal ? null : a };
   }
   if (me.on) {
     const c = ctxItem();
@@ -2599,6 +2858,7 @@ function ctx() {
     if (bt.b == 'gieng') return { n: G.water < WMAX ? 'Múc nước giếng' : 'Giếng nước', f: fillWater };
     if (bt.b == 'ban') return { n: 'Chế tạo', f: craft };
     if (bt.b == 'tent') return { n: 'Ngủ trong lều', f: () => sleep(tileNear('tent', 2.5)) };
+    if (yard && (bt.b == 'chuong' || bt.b == 'trai')) return { n: BUILD[bt.b].n + ' của ' + yard.n, f: SFX.no };
     if (bt.b == 'chuong' || bt.b == 'trai') {
       const n = G.farm.filter((f) => f.b == bt.k).length;
       return { n: `${BUILD[bt.b].n}: ${n}/${BUILD[bt.b].cap} con${n < BUILD[bt.b].cap ? ', mua thêm ở sạp' : ''}`, f: SFX.no };
@@ -2614,10 +2874,13 @@ function ctx() {
   }
   if (G.water < WMAX && it && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
   const k = target,
-    t = G.tiles[k];
+    t = land()[k];
   if (!k || hushed.has(k)) return null;
   const [x, z] = k.split(',').map((v) => v * T),
     y = H(x, z);
+  const ps = it && it != 'can' && (nearSolid(fx, fz, 0.8, SOLIDS) || nearStump(fx, fz, 0.8));
+  if (ps && ps.id >= BID && (it == 'axe' || it == 'hoe')) return { n: 'Cây của ' + palName(ps.id) + ' trồng', f: SFX.no };
+  if (yard && t) return ctxYard(k, t, it, x, y, z);
   if (t && t.c && t.g >= 1)
     return {
       n: 'Hái ' + CROPS[t.c].n.toLowerCase(),
@@ -2659,6 +2922,7 @@ function ctx() {
       : { n: 'Hết nước, ra ao hay hồ múc', tile: 1, f: SFX.no };
   if (it == 'hoe') {
     const s = !t && nearStump(fx, fz, 0.8);
+    if (s && s.sown) return { n: `Nhổ ${sapN(s.sp)} lên`, f: () => swing(() => pullTree(s)) };
     if (s) {
       const c = digs.get(s.id);
       return {
@@ -2671,6 +2935,7 @@ function ctx() {
         },
       };
     }
+    if (!t && yard) return null;
     if (!t && free(k))
       return {
         n: 'Cuốc đất',
@@ -2757,7 +3022,8 @@ function ctx() {
         },
       };
     }
-    if (!t && nearStump(fx, fz, 0.8)) return { n: 'Đào gốc phải dùng cuốc', f: SFX.no };
+    const st = !t && nearStump(fx, fz, 0.8);
+    if (st) return { n: st.sown ? 'Cây còn non, chờ lớn hãy chặt' : 'Đào gốc phải dùng cuốc', f: SFX.no };
     return null;
   }
   if (it == 'pick') {
@@ -2805,9 +3071,33 @@ function ctx() {
   }
   return null;
 }
+/** Trong vườn của bạn: xem, tưới giúp, không cuốc, không hái. */
+function ctxYard(k, t, it, x, y, z) {
+  if (t.t != 'soil') return null;
+  if (!t.c) return { n: 'Luống đất của ' + yard.n, tile: 1, f: SFX.no };
+  const c = CROPS[t.c].n.toLowerCase();
+  if (t.g >= 1) return { n: `${CROPS[t.c].n} của ${yard.n} chín rồi`, tile: 1, f: SFX.no };
+  if (t.w > 0) return { n: `${CROPS[t.c].n} của ${yard.n}, đã tưới`, tile: 1, f: SFX.no };
+  if (it != 'can') return { n: `${CROPS[t.c].n} của ${yard.n}, đất khô: cầm bình tưới (phím 2) để tưới giúp`, tile: 1, f: SFX.no };
+  if (!(G.water > 0)) return { n: 'Hết nước, ra ao hay hồ múc', tile: 1, f: SFX.no };
+  return {
+    n: 'Tưới giúp ' + c,
+    tile: 1,
+    f: () =>
+      swing(() => {
+        G.water--;
+        t.w = 45;
+        draw(k);
+        SFX.water();
+        burst(x, y + 0.8, z, ['#9edcf5', '#6cc4ea'], 14, 1.4, 1.2);
+        if (yard) coop.net.water(yard.k, k);
+        bump('water');
+      }),
+  };
+}
 const rotB = () => {
   if (ghep) return rotG();
-  if (!build) return;
+  if (!build || build.cay) return;
   build.r = (build.r + 1) % 4;
   lastCtx = '';
 };
@@ -2863,6 +3153,7 @@ function take(s, n, res, quiet) {
   G.cut[s.id] = res == 'da' ? G.day : clock();
   cut.add(s.id);
   young.delete(s.id);
+  unsow(s.id);
   floraDirty();
   G.res[res] += n;
   if (!quiet) SFX.chop();
@@ -2875,10 +3166,20 @@ function take(s, n, res, quiet) {
     G.res.quang++;
     extra = ', +1 quặng';
   }
+  // trong tán đôi khi có hạt đã nảy mầm
+  if (wood && SAPS[s.sp] && Math.random() < 0.25) extra = getSap(s.sp);
   if (!quiet) burst(s.x, y + (wood ? 1.6 : 0.6), s.z, res == 'tre' ? ['#8fb04a', '#6bae49'] : wood ? ['#c98b50', '#6bae49', '#8a5530'] : ['#a9a49b', '#8f8b86'], 16, 3);
   float(s.x, y + 1.6, s.z, `+${n} ${MATS[res].n.toLowerCase()}${extra}`);
   bump(wood ? 'chop' : 'mine');
   ui();
+}
+
+/** Được thêm một cây con loài k; trả về phần chữ nối vào dòng báo. */
+function getSap(k) {
+  const first = !G.tr.length && !sapL().length;
+  G.sap[k] = (G.sap[k] || 0) + 1;
+  if (first) toast(touch ? 'Cây con! Mở Xây dựng để trồng' : 'Cây con! Bấm B để trồng', SAPS[k].n, SAPS[k].ic);
+  return `, +1 ${sapN(k)}`;
 }
 
 /* ---------- chặt cây: nhiều nhát, vết rìu lớn dần, cây đổ rồi chìm dần vào đất, còn lại gốc ---------- */
@@ -2957,6 +3258,7 @@ const built = (x, z) => {
 };
 /** Tính lại cỡ các cây đang mọc, trả đá về chỗ cũ sau 3 ngày. Gọi mỗi giờ trong game và khi sang ngày. */
 function regrow() {
+  if (yard) return; // đang ghé vườn bạn, nhà của mình cất đi: về rồi tính
   const now = clock();
   let ch = false;
   grewAt = floor(G.h);
@@ -2966,8 +3268,9 @@ function regrow() {
       p = plantAt(id);
     if (at < 0 || !p || treeHeld.has(id)) continue; // đã đào gốc, hoặc đang chặt, đang đào dở
     const age = now - at,
-      rock = p.k == 'rock';
-    if (age < (rock ? 3 : SPROUT)) continue;
+      rock = p.k == 'rock',
+      t0 = sown.has(id) ? 0 : SPROUT; // cây con trồng xuống là thấy ngay, gốc cũ thì chờ nhú chồi
+    if (age < (rock ? 3 : t0)) continue;
     const mine = built(p.x, p.z) || covers(p.x, p.z, 0.9, true);
     if (mine || covers(p.x, p.z, 0.9)) {
       // dưới nhà, ruộng của mình thì ngừng mọc, dỡ đi rồi mới tính lại từ đầu; nhà bạn chơi cùng thì chờ bạn đi
@@ -2982,7 +3285,8 @@ function regrow() {
       delete G.cut[key];
       cut.delete(id);
       young.delete(id);
-    } else young.set(id, lerp(0.2, 1, (age - SPROUT) / (GROW - SPROUT)));
+      unsow(id);
+    } else young.set(id, lerp(t0 ? 0.2 : 0.24, 1, (age - t0) / (GROW - t0)));
   }
   if (ch) floraDirty();
 }
@@ -3012,9 +3316,12 @@ function digStump(s) {
   // nhát cuối: cả gốc lẫn rễ bật lên, cây này hết mọc lại
   digs.delete(s.id);
   treeHeld.delete(s.id);
-  G.cut[s.id] = -1;
-  dug.add(s.id);
-  young.delete(s.id);
+  if (s.id >= PID) untree(s.id);
+  else {
+    G.cut[s.id] = -1;
+    dug.add(s.id);
+    young.delete(s.id);
+  }
   floraDirty();
   c.d.root.quaternion.identity();
   c.d.pop(c.a);
@@ -3023,7 +3330,7 @@ function digStump(s) {
   const res = s.kind == 'bamboo' ? 'tre' : 'go',
     n = res == 'tre' ? 1 : 2;
   G.res[res] += n;
-  float(s.x, H(s.x, s.z) + 1.5, s.z, `+${n} ${MATS[res].n.toLowerCase()}`);
+  float(s.x, H(s.x, s.z) + 1.5, s.z, `+${n} ${MATS[res].n.toLowerCase()}${getSap(s.sp)}`);
   ui();
 }
 function stepDigs(dt) {
@@ -3264,7 +3571,7 @@ function pet(a) {
   a.tz = a.z;
   SFX.pet();
   for (let i = 0; i < 3; i++) setTimeout(() => float(a.x + (i - 1) * 0.35, a.y + (a.kind == 'buf' || a.kind == 'deer' ? 2.2 : 1), a.z, heart), i * 160);
-  const g = (G.ani[a.id] ||= {});
+  const g = a.pal ? { f: 1 } : (G.ani[a.id] ||= {});
   if (!g.f) {
     g.f = 1;
     setTimeout(() => toast(a.rare ? 'Bạn thú hiếm!' : 'Làm quen bạn mới', `${a.n}, ${a.rare || 'bạn ' + KINDN[a.kind]} ${a.tr}`, heart), 500);
@@ -3275,6 +3582,7 @@ function pet(a) {
     setTimeout(() => say('+1 trứng'), 500);
   }
   if (a.kind == 'buf') bump('pet');
+  favor.event('vuot');
   if (a.farm) a.farm.pet = G.day;
 }
 /* bế thú nhỏ */
@@ -3353,7 +3661,7 @@ function sleep(tent) {
         t.w = 0;
       }
       if (G.wx && G.sea != 3 && t.t == 'soil') t.w = 45;
-      if (t.t == 'soil') draw(k);
+      if (t.t == 'soil') drawMine(k);
     }
     if (inside) {
       // ngủ trên giường trong nhà: thức dậy cạnh giường
@@ -3396,6 +3704,7 @@ function nextDay() {
       G.prod[k] = (G.prod[k] || 0) + 1;
       setTimeout(() => toast(`${b.n} tha quà về cho bạn`, FORAGE[k].n, IC[k]), 2400);
     }
+  if (marketDay(G.day)) setTimeout(() => toast('Hôm nay có chợ phiên', 'Sân đình Làng Lúa, tới chiều mới tan', IC.cho_p), 3200);
   ui();
 }
 const act = () => {
@@ -3451,13 +3760,19 @@ function toggleView() {
 }
 addEventListener('keydown', (e) => {
   if (!playing) return;
+  if (e.target.id == 'emoT') {
+    // đang gõ câu nhắn: phím nào cũng là chữ, Esc thì thôi
+    if (e.code == 'Escape') coop.shut();
+    return;
+  }
   if (e.code == 'Escape') {
     // đang mở gì thì đóng cái đó; đang xây, bày đồ thì thôi; không có gì thì mở cài đặt
     if (e.repeat) return;
     if (modal() || !$('#talk').hidden) {
       document.querySelectorAll('.dlg').forEach((d) => (d.hidden = true));
       $('#talk').hidden = true;
-    } else if (build || ghep || furnish) {
+    } else if (!$('#emo').hidden) coop.shut();
+    else if (build || ghep || furnish) {
       if (build || ghep) endBuild();
       if (furnish) endFurn();
     } else settings();
@@ -3482,8 +3797,14 @@ addEventListener('keydown', (e) => {
     if (e.code == 'Tab') e.preventDefault();
     return;
   }
+  if (!$('#emo').hidden && /^Digit[1-8]$/.test(e.code)) return coop.emo(+e.code[5] - 1);
   keys[e.code] = 1;
   if (e.repeat) return;
+  if (e.code == 'KeyT') return $('#emo').hidden ? coop.panel() : coop.shut();
+  if (e.code == 'Enter' || e.code == 'NumpadEnter') {
+    e.preventDefault(); // không thì phím Enter này gửi luôn ô chữ vừa mở
+    return coop.panel(1);
+  }
   if (ghep && ghepKey(e.code)) return;
   if (e.code == 'KeyE') act();
   if (e.code == 'Space') {
@@ -3518,6 +3839,7 @@ const ptr = new Map();
 let moved = 0;
 cv.onpointerdown = (e) => {
   document.activeElement && document.activeElement.blur();
+  coop.shut(); // bấm ra ngoài thì đóng bảng biểu cảm
   cv.setPointerCapture(e.pointerId);
   ptr.set(e.pointerId, [e.clientX, e.clientY]);
   moved = 0;
@@ -3593,7 +3915,7 @@ cv.addEventListener(
 $('#act').onclick = act;
 $('#jump').onclick = jump;
 $('#ride').onclick = alt;
-$('#buildTip').onclick = () => (furnish ? endFurn() : endBuild());
+$('#buildTip').onclick = () => (furnish ? endFurn() : build || ghep ? endBuild() : yard && visit(null));
 // điện thoại: các nút gom vào một menu, bấm nút nào thì menu tự đóng
 $('#bMenu').onclick = () => $('#bMenu').setAttribute('aria-expanded', $('#top').classList.toggle('open'));
 $('#btns').addEventListener('click', () => {
@@ -3762,7 +4084,7 @@ const bump2 = (x, z, r, hop, pl, by) => {
     j = floor(z / T + 0.5);
   for (let a = -1; a < 2; a++)
     for (let b = -1; b < 2; b++) {
-      const t = G.tiles[i + a + ',' + (j + b)];
+      const t = land()[i + a + ',' + (j + b)];
       if (!t || hushed.has(i + a + ',' + (j + b)) || !SOLIDT.includes(t.t) || (hop && LOW.includes(t.t))) continue;
       const cx = (i + a) * T,
         cz = (j + b) * T,
@@ -3943,6 +4265,41 @@ function route(V, ax, az, bx, bz) {
   out.push([bx, bz]);
   return out;
 }
+/* Dấu trên đầu dân làng: 1 là "!" (muốn nhờ), 2 là "✓" (đồ, tin tức đã đủ để giao) */
+const signM = [
+  ['!', '#e86a00'],
+  ['✓', '#1f8a3a'],
+].map(([t, c]) => {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 96;
+  const g = cv.getContext('2d');
+  g.beginPath();
+  g.arc(48, 48, 40, 0, 7);
+  g.fillStyle = c;
+  g.fill();
+  g.lineWidth = 7;
+  g.strokeStyle = '#fff';
+  g.stroke();
+  g.fillStyle = '#fff';
+  g.font = "900 58px 'Baloo 2','Segoe UI',sans-serif";
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(t, 48, 52);
+  const tx = new T3.CanvasTexture(cv);
+  tx.colorSpace = T3.SRGBColorSpace;
+  return new T3.SpriteMaterial({ map: tx, depthWrite: false, transparent: true });
+});
+function sign(f, d) {
+  if (!f.mark) {
+    if (f.sg) f.sg.visible = false;
+    return;
+  }
+  if (!f.sg) scene.add((f.sg = new T3.Sprite(signM[0])));
+  f.sg.material = signM[f.mark - 1];
+  f.sg.visible = true;
+  f.sg.scale.setScalar(clamp(0.34 + d * 0.012, 0.36, 0.8));
+  f.sg.position.set(f.x, f.m.root.position.y + 1.62 + sin(tt * 3 + f.home[0]) * 0.05 + f.sg.scale.y * 0.5, f.z);
+}
 /** Đi theo đường đã tìm tới (tx, tz), vướng thì lách; trả về tốc độ đã đi. */
 function walkTo(f, dt, d) {
   const dd = hypot(f.tx - f.x, f.tz - f.z);
@@ -3986,7 +4343,9 @@ function walkTo(f, dt, d) {
   return spd;
 }
 // dựng sẵn lưới tìm đường lúc tải (vài chục ms mỗi làng) để vào làng không bị khựng
+blockStalls(true); // dân làng luôn tránh chỗ bày sạp
 for (const V of VILLAGES) vGrid(V);
+blockStalls(false);
 /** Dáng làm việc khi đã đến nơi; k từ 0 tới 1 để chuyển dáng êm. */
 function folkPose(f, k, t) {
   const m = f.m,
@@ -4043,7 +4402,9 @@ function folkPose(f, k, t) {
 }
 function stepFolk(dt, pv_) {
   const late = G.h < 6 || G.h > 21;
+  market.step(me.x, me.z);
   for (const f of folk) {
+    if (f.w < 50) toMarket(f);
     const d = hypot(me.x - f.x, me.z - f.z),
       m = f.m,
       sched = f.V && f.w < 50; // test có thể đóng băng dân làng bằng w = 99
@@ -4061,7 +4422,10 @@ function stepFolk(dt, pv_) {
       f.arr = hypot(f.tx - f.x, f.tz - f.z) < 0.25;
     }
     m.root.visible = d < 90 && !(sched && f.slot == 'ngu' && f.arr);
-    if (!m.root.visible) continue;
+    if (!m.root.visible) {
+      if (f.sg) f.sg.visible = false;
+      continue;
+    }
     let spd = 0;
     f.face -= dt;
     const greet = f.face > 0 || (d < 2.4 && pv_ < 0.5 && !late && (!sched || f.arr)); // đang đi đường thì không dừng lại chào
@@ -4113,8 +4477,11 @@ function stepFolk(dt, pv_) {
     const fwd = folkPose(f, f.pw, tt + f.home[0]);
     if (f.face > 0 && f.face < 3.4) m.aR.rotation.z = -0.4 - abs(sin(tt * 6)) * 0.6; // vẫy tay chào
     m.tail.rotation.y = sin(tt * 3 + f.x) * 0.3;
-    m.root.position.set(f.x + sin(f.ry) * fwd, H(f.x, f.z), f.z + cos(f.ry) * fwd);
+    m.root.position.set(f.x + sin(f.ry) * fwd, H(f.x, f.z) + ((f.s && f.arr && f.s.up) || 0), f.z + cos(f.ry) * fwd);
     m.root.rotation.y = f.ry;
+    // dấu trên đầu: ! đang muốn nhờ, vàng sáng là giao được rồi
+    if (tt - (f.mt || -9) > 0.5) ((f.mt = tt), (f.mark = d < 45 && G.vil[f.v.id] ? favor.mark(f.v.id) : 0));
+    sign(f, d);
   }
 }
 function stepCrows(dt, go) {
@@ -4206,12 +4573,16 @@ function doors(dt) {
   doorCD -= dt;
   const lx = me.x - HOUSE[0],
     lz = me.z - HOUSE[1],
-    want = !inside && me.up && abs(lx) < 1.6 && lz < 3.6 ? 1 : 0;
+    want = !inside && !yard && me.up && abs(lx) < 1.6 && lz < 3.6 ? 1 : 0;
   if (want && doorOpen < 0.05 && doorCD < 0.5) SFX.door();
   doorOpen += (want - doorOpen) * (1 - Math.exp(-dt * 6));
   houseDoor[0].rotation.y = -doorOpen * 1.65;
   houseDoor[1].rotation.y = doorOpen * 1.65;
   if (doorCD > 0 || !playing || modal() || sleeping) return;
+  if (inside && inside.cave) {
+    if (inRoom()[1] > DZ + 0.3) leaveCave();
+    return;
+  }
   if (inside) {
     // bước qua ô cửa ra ngoài: tháo phòng, hiện lại mái, người chơi đứng ngay ngoài cửa
     if (inRoom()[1] > inside.d / 2 + 0.45) {
@@ -4224,11 +4595,17 @@ function doors(dt) {
     }
     return;
   }
-  if (me.up && doorOpen > 0.6 && abs(lx) < 0.5 && lz < 2.3) {
+  if (!yard && me.up && doorOpen > 0.6 && abs(lx) < 0.5 && lz < 2.3) {
     enterHouse('home');
     return;
   }
-  if (me.up || me.ride || me.swim) return;
+  const [mx, mz] = mouthAt(0.8);
+  if (!yard && hypot(me.x - mx, me.z - mz) < 0.95 && walking(-sin(MOUTH.a), -cos(MOUTH.a))) {
+    if (!me.ride && !held) return enterCave();
+    doorCD = 4;
+    toast(me.ride ? 'Trâu không chui vào hang được' : 'Đặt bạn thú xuống đã nhé', me.ride ? 'Xuống trâu rồi đi bộ vào' : 'Trong hang tối lắm', IC.pha);
+  }
+  if (me.up || me.ride || me.swim || yard) return; // nhà trong vườn bạn chỉ ngắm bên ngoài
   // nhà tự xây: cửa ở giữa mặt trước của chân đế
   const k0 = tk(me.x, me.z),
     [i0, j0] = k0.split(',').map(Number);
@@ -4249,6 +4626,215 @@ function doors(dt) {
       }
     }
 }
+/* ---------- hang pha lê (cave.js) ---------- */
+let cave = null; // lòng hang, dựng khi vào lần đầu
+const CAVEBACK = 3; // sau chừng này ngày pha lê, nấm, quặng mọc lại
+/** Điểm ngoài trời cách cửa hang d mét về phía trước. */
+function mouthAt(d) {
+  return [MOUTH.x + sin(MOUTH.a) * d, MOUTH.z + cos(MOUTH.a) * d];
+}
+/** Màn hình tối đi, làm f, rồi sáng lại. now: làm luôn. */
+function fadeTo(now, f) {
+  if (now) return f();
+  sleeping = true; // khóa phím trong lúc chuyển
+  $('#fade').textContent = '';
+  $('#fade').style.opacity = 1;
+  SFX.door();
+  setTimeout(() => {
+    f();
+    sleeping = false;
+    $('#fade').style.opacity = 0;
+  }, 650);
+}
+/** Vào hang. now: vào ngay, không chờ màn tối. at: chỗ đứng trong hang (bỏ trống thì ở cửa). */
+function enterCave(now, at) {
+  if (inside || !playing || sleeping || yard) return;
+  if (build || ghep) endBuild();
+  if (furnish) endFurn();
+  stopFish();
+  fadeTo(now, () => {
+    if (!cave) scene.add((cave = buildCave()).g);
+    cave.g.visible = true;
+    inside = { key: 'hang', cave: 1, cx: CC.x, cz: CC.z, a: CA, y: CY, w: 40, d: DZ * 2, R: { g: cave.g, walls: [], door: [0, DZ] }, items: [] };
+    for (const n of NODES) {
+      n.on = n.k == 'ruong' ? !G.cave.ruong : G.day - ((G.cave.n ||= {})[n.id] ?? -9) >= CAVEBACK;
+      n.hit = 0;
+    }
+    [me.x, me.z] = toW(...(at || [0, DZ - 1.8]));
+    me.up = me.on = false;
+    me.fy = me.jy = me.vx = me.vz = 0;
+    me.ry = CA + PI;
+    yaw = CA;
+    pitch = 0.36;
+    camInit = false;
+    doorCD = 0.8;
+    lastCtx = '';
+    $('#where').textContent = 'Hang Pha Lê';
+    if (!G.cave.seen) {
+      G.cave.seen = 1;
+      setTimeout(() => toast('Tìm ra chỗ bí mật!', 'Hang Pha Lê', IC.pha), 700);
+      SFX.big();
+    }
+    bump('cave');
+  });
+}
+/** Ra khỏi hang, đứng trước cửa. */
+function leaveCave(now) {
+  if (!inside || !inside.cave) return;
+  stopFish();
+  fadeTo(now, () => {
+    leaveRoom();
+    [me.x, me.z] = mouthAt(3.4);
+    me.base = H(me.x, me.z);
+    me.vx = me.vz = 0;
+    me.ry = MOUTH.a;
+    yaw = MOUTH.a + PI;
+    pitch = 0.36;
+    camInit = false;
+  });
+}
+/** Các cụm pha lê, giếng trời, cửa hang tỏa sáng: [x, y, z, màu] trong hang. Đèn PL theo những chỗ gần người chơi nhất. */
+const CAVEL = [
+  [-7.4, 1.6, -0.8, 0x3fd8ea],
+  [5, 1.5, -3.6, 0x3fd8ea],
+  [0.5, 4.8, -2.5, 0x3fd8ea],
+  [-12, 1.8, -8.6, 0xa56ff0],
+  [-9.4, 3.4, -10, 0xa56ff0],
+  [15.6, 1.9, -7.4, 0x3fd8ea],
+  [12, 5, -10.5, 0x3fd8ea],
+  [12.6, 1.6, -14, 0x3fd8ea],
+  [GLADE.x, 3.6, GLADE.z, 0xfff0cc],
+  [2.8, 1.4, -20.5, 0xff8fbe],
+  [0, 1.9, DZ - 0.8, 0xcfe6f5],
+  [0.6, 2.2, 8, 0x3fd8ea],
+];
+let snowKeep = null;
+/** Ánh sáng trong hang: tắt nắng, trời mù tối, thắp đèn theo pha lê. Gọi cuối step(); đầu step() sau trả lại tuyết. */
+function caveLight() {
+  snowKeep = U.snow.value;
+  U.snow.value = 0;
+  U.sc.value.setScalar(0);
+  sun.intensity = 0;
+  hemi.intensity = 0.62;
+  hemi.color.set(0x7fa8c4);
+  hemi.groundColor.set(0x2c3a52);
+  scene.fog.color.set(0x070d16);
+  scene.fog.near = 16;
+  scene.fog.far = 60;
+  post.grade.uniforms.night.value = 0.25;
+  const [px, pz] = inRoom(),
+    L = [...CAVEL].sort((a, b) => hypot(a[0] - px, a[2] - pz) - hypot(b[0] - px, b[2] - pz));
+  PL.forEach((l, i) => {
+    const q = L[i],
+      [x, z] = toW(q[0], q[2]);
+    l.color.set(q[3]);
+    l.distance = 15;
+    l.position.set(x, CY + q[1], z);
+    l.intensity = (q[3] == 0xfff0cc ? 26 : 17) * (1 + sin(tt * 1.3 + i) * 0.06);
+  });
+  roomL.position.set(me.x + sin(yaw) * 1.2, me.y + 3.1, me.z + cos(yaw) * 1.2); // đèn đi theo mình, ấm và nhỏ; đặt cao kẻo nón bị cháy sáng
+  roomL.intensity = 7;
+}
+/** Chỗ thả câu trong hồ ngầm, hoặc null. */
+function caveCast() {
+  const [x, z] = inRoom();
+  for (const d of [3, 2.3, 1.7]) {
+    const a = x + sin(ryIn()) * d,
+      b = z + cos(ryIn()) * d;
+    if (hypot(a - LAKE.x, b - LAKE.z) < LAKE.r - 0.6) {
+      const [wx, wz] = toW(a, b);
+      return { x: wx, z: wz, y: CY - 0.1, area: -9 };
+    }
+  }
+  return null;
+}
+function ctxCave() {
+  if (me.fish) return me.fish.ph == 'bite' ? { n: 'Giật cần!', f: reel } : { n: 'Thu cần', f: stopFish };
+  const [x, z] = inRoom(),
+    px = x + sin(ryIn()) * 0.7,
+    pz = z + cos(ryIn()) * 0.7,
+    it = sel >= 0 ? ITEMS[sel].k : null;
+  if (hypot(SAOLA.x - x, SAOLA.z - z) < 2.3) return { n: 'Vuốt ve sao la', f: petSaola };
+  const far = (q) => hypot(q.x - px, q.z - pz),
+    n = NODES.filter((q) => q.on && far(q) < (q.solid || 0.2) + 0.75).sort((a, b) => far(a) - far(b))[0];
+  if (n) {
+    if (n.k == 'nam') return { n: 'Hái nấm sáng', f: () => swing(() => gatherCave(n)) };
+    if (n.k == 'ruong') return { n: 'Mở rương phủ rêu', f: () => swing(() => gatherCave(n)) };
+    const nm = n.k == 'pha' ? 'pha lê' : 'mỏ quặng';
+    if (it != 'pick') return { n: `Cần cuốc chim (số 4) để đập ${nm}`, f: () => SFX.no() };
+    return {
+      n: 'Đập ' + nm + (n.hit ? ` (${n.hit}/3)` : ''),
+      chop: 'hang:' + n.id,
+      f: () => {
+        swing(() => hitNode(n));
+        me.act.chop = 'hang:' + n.id; // giữ E thì đập tiếp
+      },
+    };
+  }
+  if (it == 'rod') {
+    const s = caveCast();
+    return s ? { n: 'Thả câu', f: () => castLine(s) } : null;
+  }
+  if (it == 'can' && G.water < WMAX && hypot(LAKE.x - px, LAKE.z - pz) < LAKE.r + 0.5) return { n: 'Múc nước hồ ngầm', f: fillWater };
+  return null;
+}
+function hitNode(n) {
+  if (!n.on) return;
+  n.hit++;
+  n.w = 1;
+  const [x, z] = toW(n.x, n.z),
+    last = n.hit >= 3;
+  burst(x, CY + 0.6, z, n.k == 'quang' ? ['#e08a3c', '#8d8880'] : tint(n).slice(1), last ? 30 : 10, last ? 2.8 : 1.6);
+  n.k == 'pha' ? SFX.chime(n.hit) : SFX.dig();
+  if (!last) return;
+  n.on = false;
+  (G.cave.n ||= {})[n.id] = G.day;
+  const c = n.k == 'quang' || Math.random() < 0.35 ? 2 : 1;
+  G.res[n.k] = (G.res[n.k] || 0) + c;
+  float(x, CY + 1.4, z, `+${c} ${MATS[n.k].n.toLowerCase()}`);
+  bump('mine');
+  ui();
+}
+function gatherCave(n) {
+  if (!n.on) return;
+  n.on = false;
+  const [x, z] = toW(n.x, n.z);
+  if (n.k == 'ruong') {
+    G.cave.ruong = 1;
+    G.coin += 150;
+    G.furn.f_phale = (G.furn.f_phale || 0) + 1;
+    burst(x, CY + 0.7, z, ['#f6bd3a', '#fff3d9'], 40, 3);
+    SFX.big();
+    toast('Rương cổ trong hang', '+150 xu, 1 đèn pha lê', IC.f_phale);
+  } else {
+    (G.cave.n ||= {})[n.id] = G.day;
+    G.prod.namsang = (G.prod.namsang || 0) + 1;
+    burst(x, CY + 0.4, z, ['#2fc7a4', '#eafff8'], 14, 1.6);
+    SFX.pop();
+    float(x, CY + 1, z, '+1 nấm sáng');
+  }
+  ui();
+}
+/** Sao la trong hang: mỗi ngày vuốt ve lần đầu được một viên pha lê. */
+function petSaola() {
+  me.act = { t: 0, pet: 1, f() {} };
+  const [x, z] = toW(SAOLA.x, SAOLA.z);
+  me.ry = atan2(x - me.x, z - me.z);
+  SAOLA.happy = 2.2;
+  SFX.pet();
+  for (let i = 0; i < 4; i++) setTimeout(() => float(x + (i - 1.5) * 0.3, CY + 2.1, z, heart), i * 150);
+  favor.event('vuot');
+  if (!G.cave.sao) {
+    G.cave.sao = 1;
+    setTimeout(() => toast('Bạn thú hiếm nhất thung lũng!', 'Sao la', heart), 500);
+  }
+  if (G.cave.pet != G.day) {
+    G.cave.pet = G.day;
+    G.res.pha = (G.res.pha || 0) + 1;
+    setTimeout(() => say('Sao la dụi đầu, để lại 1 viên pha lê'), 900);
+    ui();
+  }
+}
 /** Trong nhà: ẩn tường nào chắn giữa máy quay và phòng, thắp đèn phòng. */
 let fpOn = false; // góc nhìn thứ nhất đang dùng thật (không mở gùi, tủ đồ)
 /** Trần ván gỗ cho phòng rộng w, sâu d; chỉ cần ở góc nhìn thứ nhất (máy quay sau lưng nhìn từ trên xuống nên phòng để hở). */
@@ -4265,6 +4851,7 @@ function ceiling(w, d) {
   return m;
 }
 function roomView() {
+  if (inside.cave) return;
   const [vx, vz] = toL(cp.x, cp.z),
     l = hypot(vx, vz) || 1;
   for (const w of inside.R.walls) {
@@ -4280,6 +4867,10 @@ function roomView() {
 function step(dt) {
   tt += dt;
   U.t.value = tt;
+  if (snowKeep != null) {
+    U.snow.value = snowKeep;
+    snowKeep = null;
+  }
   season(min(1, dt * 2.2));
   wet = lerp(wet, G.wx ? 1 : 0, min(1, dt * 0.8));
   const go = playing && !modal() && !sleeping;
@@ -4448,6 +5039,7 @@ function step(dt) {
       }
     }
   }
+  if (me.em && !emote(hr, me.em, dt, v, !!(me.act || me.swim || me.fish || held || me.jy > 0), !!(me.ride || me.sit))) me.em = null;
   me.y += me.jy;
   me.land = max(0, me.land - dt);
   const sq = me.land > 0 ? sin((me.land / 0.16) * PI) * 0.14 : 0;
@@ -4467,7 +5059,7 @@ function step(dt) {
   /* thú */
   for (const p of pets) {
     const dme = hypot(me.x - p.x, me.z - p.z);
-    p.root.visible = (dme < 95 || !!p.held) && !(p == stray && G.adopt);
+    p.root.visible = (dme < 95 || !!p.held) && !(p == stray && G.adopt) && !(yard && (p.farm || (p.bud && p.bud.mode != 'theo')));
     if (!p.root.visible) continue;
     let spd = 0;
     if (p == bufA && me.ride) {
@@ -4560,7 +5152,7 @@ function step(dt) {
     p.head.rotation.z = p.happy ? sin(tt * 6) * 0.15 : 0;
   }
   stepFolk(dt, v);
-  stepCrows(dt, go);
+  if (!yard) stepCrows(dt, go);
   stepTrees(dt);
   stepDigs(dt);
   stepSmash(dt);
@@ -4590,12 +5182,12 @@ function step(dt) {
         if (t.t != 'soil') continue;
         if (G.wx && G.sea != 3 && !(t.w > 0)) {
           t.w = 45;
-          draw(k);
+          drawMine(k);
         }
         if (!(t.w > 0)) continue;
         t.w -= growT;
         if (t.c && t.g < 1) t.g = min(1, t.g + (growT / CROPS[t.c].t) * (t.f ? 1.5 : 1));
-        if (t.w <= 0 || (t.c && stage(t) != t.s)) draw(k);
+        if (t.w <= 0 || (t.c && stage(t) != t.s)) drawMine(k);
       }
       growT = 0;
     }
@@ -4616,6 +5208,11 @@ function step(dt) {
   slowT += dt;
   if (playing && slowT > 0.25) {
     slowT = 0;
+    if (yard && hypot(me.x, me.z) > 115) {
+      const n = yard.n;
+      visit(null, true);
+      toast('Đã rời vườn của', n, IC.home || IC.qua);
+    }
     reveal(me.x, me.z);
     updateVillages(me.x, me.z, tt);
     const vl = villageNear(me.x, me.z, -3),
@@ -4715,8 +5312,8 @@ function step(dt) {
   }
   {
     const L = [...lampPos];
-    for (const k in G.tiles) {
-      const t = G.tiles[k];
+    for (const k in land()) {
+      const t = land()[k];
       if (t.t == 'lamp' || (t.c == 'den' && t.g >= 1)) {
         const [i, j] = k.split(',').map(Number),
           y = H(i * T, j * T);
@@ -4747,7 +5344,7 @@ function step(dt) {
     const c = go ? ctx() : null,
       id = c ? c.n + (c.alt ? c.alt.n : '') + (c.ren ? c.ren.n : '') : '-';
     cur.visible = !!(c && (c.tile || c.build));
-    cur.material.color.set(build ? (c && c.n.startsWith('Xây') ? 0x7ee08a : 0xff7a6a) : 0xffffff);
+    cur.material.color.set(build ? (c && (c.ok || c.n.startsWith('Xây')) ? 0x7ee08a : 0xff7a6a) : 0xffffff);
     if (furnish && !inside) showItem();
     else if (furnish) {
       const p = furnSpot();
@@ -4793,7 +5390,7 @@ function step(dt) {
   } else {
     fpOn = fpv && $('#bag').hidden && $('#ward').hidden;
     if (me.sit && !ptr.size && !calm && !inside && !fpOn) yaw += dt * 0.06;
-    if (inside) pitch = max(pitch, 0.5);
+    if (inside) pitch = max(pitch, inside.cave ? 0.22 : 0.5);
     if (fpOn) {
       // mắt capy cao 1 m trên gốc; yaw là hướng máy quay sau lưng nên nhìn về phía ngược lại
       const fx = -sin(yaw),
@@ -4802,7 +5399,7 @@ function step(dt) {
       cp.set(me.x + fx * 0.12, ey, me.z + fz * 0.12);
       pv.set(cp.x + fx * cos(fpPitch), ey - sin(fpPitch), cp.z + fz * cos(fpPitch));
     } else {
-      const d = inside ? min(dist, 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) * (ghep ? 1.25 : 1) + (me.ride ? 1.5 : 0),
+      const d = inside ? min(dist, inside.cave ? 8 : 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) * (ghep ? 1.25 : 1) + (me.ride ? 1.5 : 0),
         up = !ghep ? 0.85 : ghep.k == 'mai' || ghep.k == 'san' ? 2.5 : 1.5; // đang ghép nhà: lùi ra, ngước lên cho thấy tường và mái
       cp.set(me.x + sin(yaw) * cos(pitch) * d, up + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
       pv.set(me.x, me.y + up, me.z);
@@ -4851,6 +5448,10 @@ function step(dt) {
     roomL.intensity = lerp(roomL.intensity, under ? 2 + night * 6 : 0, 1 - Math.exp(-dt * 6));
   }
   sky.position.copy(cam.position);
+  if (inside && inside.cave) {
+    cave.step(dt, tt, ...inRoom());
+    caveLight();
+  }
   coop.step(dt, tt);
 }
 let ql = touch ? 2 : 1,
@@ -4917,9 +5518,20 @@ const loop = (t) => {
 };
 /** Đến cạnh một bạn chơi cùng (nút "Đến chỗ bạn"). Không đi được khi đang ngồi, câu, bế thú, trong nhà. */
 function warpTo(x, z, y = -99) {
-  if (!playing || inside || sleeping || me.sit || me.fish || held || me.act) return false;
+  if (!playing || (inside && !inside.cave) || sleeping || me.sit || me.fish || held || me.act) return false;
   if (build || ghep) endBuild();
   me.ride = me.on = false;
+  if (inside) leaveCave(true);
+  if (y > CY - 5 && y < CY + 25) {
+    // bạn đang ở trong hang pha lê
+    if (yard) visit(null, true);
+    const dx = x - CC.x,
+      dz = z - CC.z,
+      c = cos(CA),
+      s = sin(CA);
+    enterCave(true, caveBump(dx * c - dz * s, dx * s + dz * c + 1.1, 0.3));
+    return !!inside;
+  }
   // bạn đang ở trên sàn nhà tự ghép: tới đứng cạnh, cùng tầng
   const f = floorAt(x, z, y + 0.3),
     fy = f && f.y > H(x, z) - 0.05 && y - f.y < 1.5 ? f.y : null;
@@ -4945,11 +5557,143 @@ function warpTo(x, z, y = -99) {
 const coop = makeCoop({
   scene,
   cam,
-  st: () => ({ G, me, hero, sel, inside, held, playing, cut: under && !fpOn && !ghep ? { F: under.F, y: under.F.d.y + under.top * WH } : null }),
+  st: () => ({ G, me, hero, sel, inside: inside && !inside.cave, cave: !!inside && !!inside.cave, held, playing, yard: yard && yard.k, cut: under && !fpOn && !ghep ? { F: under.F, y: under.F.d.y + under.top * WH } : null }),
   warp: warpTo,
   toast: (s, n, ic) => toast(s, n, ic),
-  homes: palsMoved,
+  homes: () => (palGrove(), palsMoved()),
+  rows: () => packYard(G, stage, young),
+  yard: yardMoved,
+  visit,
+  aid,
 });
+/* ---------- ghé vườn của bạn chơi cùng (yard.js) ---------- */
+const guests = []; // thú nuôi trong vườn bạn đang ghé
+/** Vào vườn của bạn số k, null là về vườn mình. stay: đổi vườn mà không dời chỗ đứng. Trả về false nếu đang bận. */
+function visit(k, stay) {
+  const m = k == null ? null : coop.mates.get(k);
+  if (k != null && !m) return false;
+  if (!stay && !warpTo(-0.8, 5.8)) return false; // đứng ở mép dưới vườn, nhìn lên thấy luống rau và ngôi nhà
+  const old = Object.keys(land());
+  if (build || ghep) endBuild();
+  if (!yard && m)
+    for (const c of crows.splice(0)) {
+      c.o.busy = false;
+      c.o.root.visible = false;
+    }
+  const back = yard && !m;
+  yard = m ? { k, n: coop.esc(m.n), Y: m.Y } : null;
+  if (m) stash(true);
+  else if (back) stash(false);
+  const L = land();
+  for (const q of old) if (!L[q]) draw(q);
+  for (const q in L) draw(q);
+  yardAnimals();
+  palGrove();
+  veilYard();
+  if (back) regrow();
+  floraDirty();
+  yardTip();
+  lastCtx = '';
+  if (!stay) {
+    me.ry = PI;
+    yaw = -0.4;
+  }
+  if (m) toast('Ghé thăm', 'Vườn của ' + yard.n, IC.home || IC.qua);
+  else if (!stay) toast('Đã về', 'Vườn của mình', IC.home || IC.qua);
+  SFX.door();
+  return true;
+}
+function yardTip() {
+  if (build || ghep || furnish) return;
+  $('#buildTip').hidden = !yard;
+  if (!yard) return;
+  $('#buildTip').innerHTML = `Vườn của <b>${yard.n}</b>: tưới giúp được. Bấm vào đây để về vườn mình`;
+}
+/** Cây, đá có sẵn mà bạn đã chặt hoặc đã xây lên, cây mình tự trồng quanh nhà: ẩn khi đang ở vườn bạn. */
+function veilYard() {
+  veil.clear();
+  if (yard) {
+    const { t, cut: C } = yard.Y,
+      on = (x, z) => {
+        const q = t[Math.round(x / T) + ',' + Math.round(z / T)];
+        return q && !['rock', 'log', 'weed'].includes(q.t);
+      };
+    for (const s of solidsNear(0, 0, HOMER)) if (s.id < BID && (s.id >= PID || C.has(s.id) || on(s.x, s.z))) veil.add(s.id);
+    for (const k in t) {
+      const [i, j] = k.split(',');
+      if (hypot(i * T, j * T) >= HOMER) for (const s of solidsNear(i * T, j * T, 0.9)) if (s.id < BID) veil.add(s.id);
+    }
+  }
+  grounds();
+}
+const grove = new Map(); // 'số/khóa' -> { id, q }: cây của bạn bè đang hiện
+let groveN = 0;
+const palName = (id) => {
+  for (const [key, e] of grove) if (e.id == id) return coop.esc((coop.mates.get(+key.split('/')[0]) || {}).n || 'bạn');
+  return 'bạn';
+};
+/** Cây bạn bè tự trồng: ngoài đất hoang thì luôn hiện, quanh nhà thì chỉ hiện khi ghé vườn bạn đó. Chỗ mình đã có gì rồi thì thôi. */
+function palGrove(all) {
+  const want = new Map();
+  for (const m of coop ? coop.mates.values() : [])
+    for (const [key, q] of m.Y.tr) if ((hypot(q.x, q.z) > HOMER || (yard && yard.k == m.k)) && !(yard ? 0 : built(q.x, q.z)) && !covers(q.x, q.z, 0.5)) want.set(m.k + '/' + key, q);
+  for (const [key, e] of grove)
+    if (all || want.get(key) !== e.q) {
+      grove.delete(key);
+      dropTree(e.id);
+      cut.delete(e.id);
+      young.delete(e.id);
+    }
+  for (const [key, q] of want) {
+    if (grove.has(key) || nearSolid(q.x, q.z, 0.4, SOLIDS)) continue;
+    const id = BID + groveN++;
+    if (!addTree({ id, ...q })) continue;
+    if (q.g < 1) cut.add(id);
+    if (q.g > 0 && q.g < 1) young.set(id, q.g);
+    if (q.w) sown.add(id);
+    grove.set(key, { id, q });
+  }
+}
+function yardAnimals() {
+  for (const a of guests.splice(0)) {
+    scene.remove(a.root);
+    pets.splice(pets.indexOf(a), 1);
+  }
+  if (!yard) return;
+  let i = 0;
+  for (const f of yard.Y.ani.values()) {
+    const [x, z] = penFront(f.b),
+      a = mkA({ id: 'pal' + f.id, n: f.n, ...farmModel(f.k, i++), x: x + rr(-1, 1), z: z + rr(-1, 1), home: [x, z], rad: 3, sp: f.k == 'ga' ? 0.9 : 0.6, r: f.k == 'ga' ? 0.3 : 0.65, kind: f.k, pal: 1 });
+    pets.push(a);
+    guests.push(a);
+  }
+}
+/** Vườn của bạn số k vừa đổi (ch: những gì đổi), null là bạn rời phòng. */
+function yardMoved(k, ch) {
+  const here = yard && yard.k == k;
+  if (!ch) {
+    if (here) visit(null, true);
+    return palGrove();
+  }
+  if (here) {
+    for (const q of ch.t) draw(q);
+    if (ch.ani) yardAnimals();
+    if (ch.cut || ch.t.size) veilYard();
+  }
+  if (ch.tr) palGrove();
+}
+let aidT = -9;
+/** Bạn n vừa tưới giúp ô k trong vườn mình. */
+function aid(n, k) {
+  const t = Object.prototype.hasOwnProperty.call(G.tiles, k) ? G.tiles[k] : null;
+  if (!t || t.t != 'soil' || !t.c || t.w > 0) return;
+  t.w = 45;
+  drawMine(k);
+  const [x, z] = k.split(',').map((v) => v * T);
+  if (!yard && near(x, z, 40)) burst(x, H(x, z) + 0.8, z, ['#9edcf5', '#6cc4ea'], 14, 1.4, 1.2);
+  if (tt - aidT > 10) toast('Tưới giúp vườn bạn', coop.esc(n), IC.can || IC.qua);
+  aidT = tt;
+}
 /** Nhà của bạn chơi cùng vừa mọc lên, đổi hoặc biến mất ngay chỗ mình đứng, ngồi. */
 function palsMoved() {
   const s = me.sit;
@@ -4968,15 +5712,19 @@ function fixLook(l) {
   return o;
 }
 function setup(s) {
+  if (yard) visit(null, true);
+  palGrove(true);
   const f = fresh(); // bộ mặc định riêng: Object.assign bên dưới sẽ ghi đè lên G, không đụng tới f
   G = Object.assign(fresh(), s || {});
   G.seed = { ...f.seed, ...G.seed };
   G.res = { ...f.res, ...G.res };
   G.look = fixLook(G.look);
   for (const w of WEAR0) if (!G.wear.includes(w)) G.wear.push(w);
+  for (const id in (G.job = { ...G.job })) if (!favor.full(id)) delete G.job[id];
   if (build || ghep) endBuild();
   if (furnish) endFurn();
   if (inside) leaveRoom();
+  G.cave = { ...G.cave, n: { ...(G.cave || {}).n } };
   G.furn = { ...G.furn };
   G.rooms = { ...G.rooms };
   if (G.tiles && !G.bench) giveBench();
@@ -5007,9 +5755,13 @@ function setup(s) {
   for (const id of digs.keys()) treeHeld.delete(id);
   digs.clear();
   clearStumps();
+  clearTrees();
+  G.sap = { ...G.sap };
+  G.tr = (G.tr || []).filter((t) => t && SAPS[t.k] && addTree({ id: t.i, k: t.k, x: t.x, z: t.z, s: t.s, ry: t.r }));
+  for (const t of G.tr) t.w && G.cut[t.i] && sown.add(t.i);
   for (const id in G.cut) cut.add(+id), G.cut[id] < 0 && dug.add(+id);
   for (const f of forage) setForage(f, !(f.id in G.fg)), (f.mask = false);
-  loadFrames(scene, G.st, () => G.tiles);
+  loadFrames(scene, G.st, land);
   regrow();
   floraDirty();
   // bạn thú: tên và chỗ ở đã đổi
@@ -5095,6 +5847,7 @@ const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify({ ...G, p: [me.x, me.z], vis: vis.join('') })));
 hot && hot.ready ? hot.ready(boot) : boot(hot && hot.data);
 // Cửa sau cho kiểm thử tự động (scripts/test.py) và để nghịch trong console.
+buildMouth(scene, col); // dựng sau cùng: bake() gọi R(), dựng sớm hơn sẽ xê dịch cây cỏ
 window.baopaddy = window.vuon = {
   get G() {
     return G;
@@ -5114,6 +5867,28 @@ window.baopaddy = window.vuon = {
   nearSolid,
   nearStump,
   young,
+  sown,
+  get yard() {
+    return yard;
+  },
+  land,
+  visit,
+  enterCave,
+  leaveCave,
+  MOUTH,
+  NODES,
+  SAOLA,
+  LAKE,
+  caveField: field,
+  favor,
+  JOBS,
+  market,
+  STALLS,
+  haveX,
+  giveX,
+  grove: () => [...grove],
+  packYard: () => packYard(G, stage, young),
+  startPlant,
   dug,
   digs,
   stumpsOut,
@@ -5169,7 +5944,7 @@ window.baopaddy = window.vuon = {
   aimSpot,
   pieceSlots,
   save,
-  reFrames: () => loadFrames(scene, (G.st = JSON.parse(JSON.stringify(G.st))), () => G.tiles),
+  reFrames: () => loadFrames(scene, (G.st = JSON.parse(JSON.stringify(G.st))), land),
   freshSpot,
   attach,
   detach,
@@ -5200,6 +5975,8 @@ window.baopaddy = window.vuon = {
   },
   toW: (x, z) => toW(x, z),
   H,
+  T,
+  setup,
   WL,
   biomeAt,
   sleep,

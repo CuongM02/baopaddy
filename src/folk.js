@@ -323,6 +323,23 @@ function hatParts(look, human) {
       for (const o of [1, -1]) L.push(part(sph(0.1, 14, 10), c, [0.16 + o * 0.1, 0.6, 0.06], [0, 0, o * 0.4], [1.2, 0.75, 0.45], C3));
       L.push(part(sph(0.05, 12, 8), c, [0.16, 0.6, 0.08], undefined, undefined, C3));
       break;
+    case 'quai': {
+      // nón quai thao: mặt nón phẳng rộng, thành nón cụp xuống, hai chùm tua dài hai bên
+      const y = human ? 0.7 : 0.68;
+      L.push(
+        part(cyl(0.54, 0.54, 0.02, 48), '#efd08c', [0, y, -0.02], [-0.05, 0, 0]),
+        part(new T3.CylinderGeometry(0.54, 0.555, 0.09, 48, 1, true), '#d6a659', [0, y - 0.045, -0.02], [-0.05, 0, 0]),
+        part(new T3.CylinderGeometry(0.535, 0.55, 0.09, 48, 1, true), '#b98a48', [0, y - 0.045, -0.02], [-0.05, 0, 0], [-1, 1, 1]),
+        part(cyl(0.2, 0.25, 0.14, 24), '#cfa35c', [0, y - 0.075, -0.02], [-0.05, 0, 0]),
+        part(cyl(0.2, 0.2, 0.012, 30), c, [0, y + 0.012, -0.02], [-0.05, 0, 0], undefined, C3),
+      );
+      for (let i = 1; i < 7; i++) L.push(part(torus(i * 0.088, 0.0035, 5, 44), '#b98a48', [0, y + 0.011, -0.02], [PI / 2 - 0.05, 0, 0]));
+      for (const o of [1, -1]) {
+        L.push(part(cyl(0.02, 0.016, 0.06, 8), '#f6bd3a', [o * 0.46, y - 0.11, 0.02]));
+        for (let i = 0; i < 7; i++) L.push(part(cyl(0.006, 0.009, 0.36, 5), i % 2 ? c : '#f6f1e4', [o * 0.46 + sin(i * 0.9) * 0.016, y - 0.31, 0.02 + cos(i * 0.9) * 0.016], [sin(i) * 0.05, 0, cos(i) * 0.05], undefined, C3));
+      }
+      break;
+    }
     case 'vonghoa':
       L.push(part(torus(0.27, 0.025, 8, 40), '#6bae49', [0, 0.54, -0.02], [PI / 2 - 0.12, 0, 0]));
       for (let i = 0; i < 9; i++) {

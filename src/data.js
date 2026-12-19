@@ -169,6 +169,17 @@ Object.assign(IC, {
   noi: sv('<path d="M5 18q15-14 30 0-15 14-30 0z" fill="#fff3d9"/><path d="M14 28l-4 8 10-6z" fill="#fff3d9"/><circle cx="13" cy="18" r="2" fill="#22334d"/><circle cx="20" cy="18" r="2" fill="#22334d"/><circle cx="27" cy="18" r="2" fill="#22334d"/>'),
   qua: sv('<path d="M7 17h26v17H7z" fill="#e2502e"/><path d="M5 12h30v6H5z" fill="#f4662f"/><path d="M18 12h4v22h-4z" fill="#f6bd3a"/><path d="M20 12q-8-10-10-4t10 4q8-10 10-4t-10 4z" fill="#f6bd3a"/>'),
   so: IC.so,
+  xu: sv('<circle cx="20" cy="20" r="16" fill="#f6bd3a"/><circle cx="20" cy="20" r="12" fill="none" stroke="#d9952a" stroke-width="2"/><path d="M15 15h10v10H15z" fill="#b87512"/>'),
+  thu: sv('<path d="M4 9h32v23H4z" fill="#e0b075"/><path d="M4 9h32L20 23z" fill="#f2cf96"/><path d="M4 9l16 14L36 9" stroke="#a5683a" stroke-width="2.2" fill="none"/><circle cx="20" cy="22" r="4.8" fill="#e2502e"/>'),
+  cho_p: sv('<path d="M4 17h32l-3-11H7z" fill="#e2502e"/><path d="M11 6h5l-1 11H9.5zM23 6h5l2.5 11H25z" fill="#fff3d9"/><path d="M7 17v18M33 17v18" stroke="#b99a5a" stroke-width="3"/><path d="M6 24h28v5H6z" fill="#b5763f"/><g fill="#f6bd3a"><circle cx="14" cy="22" r="2.6"/><circle cx="20" cy="22" r="2.6"/><circle cx="26" cy="22" r="2.6"/></g>'),
+  f_sao: sv('<path d="M20 3l4.6 10.4 11.4 1-8.6 7.5 2.6 11.100L20 27l-10 6 2.6-11.100L4 14.400l11.4-1z" fill="#ff5a4a" stroke="#f6bd3a" stroke-width="1.8"/><circle cx="20" cy="18.5" r="5" fill="#ffd257"/><path d="M17 33v5M20 33v6M23 33v5" stroke="#f6bd3a" stroke-width="1.6"/>'),
+  f_tho: sv('<path d="M5 10h30v21H5z" fill="#b8321f"/><path d="M5 15h30M5 26h30" stroke="#2f3445" stroke-width="3"/><path d="M8 20.500l4-3.5 4 3.5-4 3.500zM16 20.500l4-3.5 4 3.5-4 3.500zM24 20.500l4-3.5 4 3.5-4 3.500z" fill="#f6bd3a"/><path d="M7 31v4M12 31v4M17 31v4M23 31v4M28 31v4M33 31v4M7 10V6M12 10V6M17 10V6M23 10V6M28 10V6M33 10V6" stroke="#f6f1e4" stroke-width="1.6"/>'),
+  f_trong: sv('<path d="M7 12q-3 8 0 17h26q3-9 0-17z" fill="#b03425"/><ellipse cx="20" cy="12" rx="13" ry="5" fill="#f3e3c3"/><path d="M7 29q13 7 26 0" stroke="#f6bd3a" stroke-width="2" fill="none" stroke-dasharray="1.5 3"/><path d="M27 4L18 12M33 7l-11 6" stroke="#8a5530" stroke-width="2.6" stroke-linecap="round"/>'),
+  f_gom: sv('<path d="M14 5h12l-2 6q10 5 8 15-2 9-12 9T8 26Q6 16 16 11z" fill="#b8633c"/><path d="M8.5 21q11.5 4 23 0" stroke="#f3e3c3" stroke-width="2" fill="none" stroke-dasharray="1.5 2.5"/><path d="M13 16q-3 4-2 9" stroke="#e0976a" stroke-width="2.5" fill="none" stroke-linecap="round"/>'),
+  f_thuyen: sv('<path d="M3 24q17 5 34 0-3 10-9 10H12q-6 0-9-10z" fill="#8a5530"/><path d="M19 4h2v21h-2z" fill="#5e3820"/><path d="M21 5q14 7 11 17l-11 1z" fill="#b0532f"/><path d="M21 11l10 2M21 17l11 1" stroke="#6b4226" stroke-width="1.4"/>'),
+  f_phale: sv('<path d="M11 33h18v3H11z" fill="#5e3820"/><path d="M14 33l-4-14 5-6 3 20zM26 33l5-11-4-6-4 17z" fill="#5fc9d8"/><path d="M17 33l-2-20 5-9 5 9-2 20z" fill="#8fe6ee"/><path d="M20 4v29" stroke="#e8ffff" stroke-width="1.6"/>'),
+  pha: sv('<path d="M8 34l-3-13 5-6 5 19zM32 34l3-10-4-6-5 16z" fill="#4fb3c8"/><path d="M14 34l-2-21 8-11 8 11-2 21z" fill="#7fdde8"/><path d="M20 2l-2 14 2 18M12 13l6 3 10-3" stroke="#e8ffff" stroke-width="1.6" fill="none"/>'),
+  namsang: sv('<path d="M17 20h6l2 15H15z" fill="#d8f0e8"/><path d="M5 21Q7 6 20 6t15 15q-15 5-30 0z" fill="#3fc9a8"/><circle cx="14" cy="14" r="2.4" fill="#d8fff0"/><circle cx="24" cy="11" r="2" fill="#d8fff0"/><circle cx="28" cy="18" r="1.8" fill="#d8fff0"/>'),
   quas: sv('<path d="M6 24q10-14 22-6l6-2-3 6q-2 8-14 8-8 0-11-6z" fill="#2a2a33"/><circle cx="26" cy="19" r="1.6" fill="#fff"/><path d="M33 17l5 1-5 2z" fill="#f6bd3a"/>'),
 });
 
@@ -234,6 +245,10 @@ export const QUEST = [
   ['mong', 4, 'Tự ghép nhà: đặt 4 ô móng (phím B, chọn Ghép nhà)'],
   ['tuong', 6, 'Tự ghép nhà: dựng 6 mảnh tường, cửa'],
   ['mai', 4, 'Tự ghép nhà: lợp 4 ô mái'],
+  ['trong', 1, 'Trồng một cây con (đào gốc cây bằng cuốc để lấy, rồi bấm B)'],
+  ['favor', 2, 'Làm xong 2 việc dân làng nhờ (ai cần giúp thì có dấu ! trên đầu)'],
+  ['cho', 1, 'Đi chợ phiên ở sân đình Làng Lúa (ba ngày họp một lần)'],
+  ['cave', 1, 'Tìm vào hang pha lê ở sườn Núi Tuyết'],
 ];
 // Quà thiên nhiên: tên, giá bán, vùng mọc (chỉ số trong BIOMES của terrain.js)
 export const FORAGE = {
@@ -260,6 +275,7 @@ export const FARM = {
   sua: { n: 'Sữa bò', sell: 25 },
   long: { n: 'Lông cừu', sell: 35 },
   bot: { n: 'Bột gạo', sell: 20 },
+  namsang: { n: 'Nấm sáng', sell: 45 }, // hái trong hang pha lê
 };
 // Nguyên liệu thô lấy trong tự nhiên (lưu trong G.res). tool: dụng cụ cần để lấy.
 export const MATS = {
@@ -272,6 +288,7 @@ export const MATS = {
   nhua: { n: 'Nhựa thông', from: 'Gốc thông ở Rừng Thông, Núi Tuyết' },
   quang: { n: 'Quặng sắt', from: 'Mỏ quặng ở Núi Tuyết, Đồi Cát (dùng cuốc chim)', tool: 'pick' },
   hoa: { n: 'Hoa dại', from: 'Khóm hoa ở Đồng Hoa và quanh vườn' },
+  pha: { n: 'Pha lê', from: 'Hang pha lê ở sườn Núi Tuyết (dùng cuốc chim)' },
 };
 /*
  * Công thức. st: nơi làm (craft = bàn chế tạo phím C, fire = lửa trại, oven = lò nướng).
@@ -290,6 +307,7 @@ export const RECIPES = {
   mutdau: { st: 'fire', need: { dau: 2 }, kind: 'dish', learn: 'bong' },
   chesen: { st: 'fire', need: { sen: 1, lua: 1 }, kind: 'dish', learn: 'ven' },
   trahoa: { st: 'fire', need: { tuyet: 1 }, kind: 'dish', learn: 'suong' },
+  supnam: { st: 'fire', need: { namsang: 1, rau: 1, sua: 1 }, kind: 'dish', learn: 'base' },
   // lò nướng
   flan: { st: 'oven', need: { trung: 2, sua: 1 }, kind: 'dish', learn: 'base' },
   banhbi: { st: 'oven', need: { bot: 1, bi: 1, trung: 1 }, kind: 'dish', learn: 'tu' },
@@ -325,9 +343,34 @@ export const RECIPES = {
   f_binh: { st: 'craft', need: { set: 2, cat: 1, hoa: 3 }, kind: 'furn', learn: 'man' },
   f_sofa: { st: 'craft', need: { go: 6, soi: 10 }, kind: 'furn', learn: 'may' },
   f_ruong: { st: 'craft', need: { go: 6, quang: 1 }, kind: 'furn', learn: 'ven' },
+  f_phale: { st: 'craft', need: { pha: 3, go: 2 }, kind: 'furn', learn: 'base' },
   f_dongho: { st: 'craft', need: { go: 6, quang: 2, cat: 1 }, kind: 'furn', learn: 150 },
 };
 // Tên món làm ra (khi không phải món ăn)
+// Cây con: đào gốc cây bằng cuốc để lấy, trồng được ở đâu cũng được. Khóa là loài cây trong flora.js
+const sapIc = (b) => sv(`<path d="M7 33q13-10 26 0-13 6-26 0z" fill="#7a4526"/>${b}`),
+  sapStem = (c) => `<path d="M20 32V15M20 24l-5-5M20 21l5-4" stroke="${c}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+  sapLeaf = (c, e) => `<ellipse cx="13" cy="17" rx="5.5" ry="4" transform="rotate(35 13 17)" fill="${c}"/><ellipse cx="27" cy="15" rx="5.5" ry="4" transform="rotate(-35 27 15)" fill="${e}"/><ellipse cx="20" cy="9" rx="4.6" ry="6.5" fill="${c}"/>`,
+  sapPine = (c, e) => `<path d="M18.5 26h3v7h-3z" fill="#6b4a33"/><path d="M20 4l7 10h-4l6 8h-4l5 7H10l5-7h-4l6-8h-4z" fill="${c}"/>${e}`;
+export const SAPS = {
+  broad: { n: 'Cây sồi con', ic: sapIc(sapStem('#7b4a33') + sapLeaf('#4f9a3c', '#6bae49')) },
+  maple: { n: 'Cây phong con', ic: sapIc(sapStem('#5e3a2c') + sapLeaf('#d9431c', '#f08a24')) },
+  birch: { n: 'Cây bạch dương con', ic: sapIc(sapStem('#e9e4d8') + sapLeaf('#8fc04f', '#b5d66a')) },
+  willow: {
+    n: 'Cây liễu con',
+    ic: sapIc('<path d="M20 33V12" stroke="#5a4636" stroke-width="2.6"/><path d="M20 10Q8 8 8 25M20 10Q13 12 14 27M20 10Q32 8 32 25M20 10Q27 12 26 27" stroke="#6fa544" stroke-width="3" fill="none" stroke-linecap="round"/>'),
+  },
+  pine: { n: 'Cây thông con', ic: sapIc(sapPine('#3f6b3c', '')) },
+  spine: { n: 'Cây thông tuyết con', ic: sapIc(sapPine('#4a6b5c', '<path d="M20 4l4.2 6-4.2-1.5L15.8 10zM13.5 20l6.5-2.5 6.5 2.5-2-4h-9z" fill="#f3f8fc"/>')) },
+  palm: {
+    n: 'Cây cọ con',
+    ic: sapIc('<path d="M20 33q-1.5-8 0-17" stroke="#8a6a48" stroke-width="3.2" fill="none"/><path d="M20 16Q10 8 5 18M20 16Q14 4 8 8M20 16Q20 4 22 3M20 16Q28 4 33 9M20 16Q31 9 35 19" stroke="#4f9a4a" stroke-width="3" fill="none" stroke-linecap="round"/>'),
+  },
+  bamboo: {
+    n: 'Măng tre',
+    ic: sapIc('<path d="M13 33Q12 15 20 5q8 10 7 28z" fill="#b99a5a"/><path d="M14 27q6-1 10-9M13.5 33q8-2 12.5-12" stroke="#7a5a2a" stroke-width="1.6" fill="none"/><path d="M20 5q-3 4-4 8 5-1 4-8z" fill="#7fae3f"/>'),
+  },
+};
 export const RNAME = { moi: 'Mồi câu', phan: 'Phân bón' };
 /*
  * Công trình đặt bằng chế độ xây (phím X). w, d: số ô. need: nguyên liệu.
@@ -415,6 +458,13 @@ export const FURN = {
   f_binh: { n: 'Bình hoa', w: 0.4, d: 0.4 },
   f_dongho: { n: 'Đồng hồ quả lắc', w: 0.55, d: 0.35 },
   f_ruong: { n: 'Rương gỗ', w: 0.9, d: 0.5 },
+  // chỉ có ở chợ phiên hoặc được dân làng tặng
+  f_sao: { n: 'Đèn ông sao', w: 0.6, d: 0.45, glow: 1 },
+  f_tho: { n: 'Thảm thổ cẩm', w: 2.2, d: 1.4, flat: 1 },
+  f_trong: { n: 'Trống làng', w: 0.8, d: 0.8 },
+  f_gom: { n: 'Bình gốm nung rơm', w: 0.5, d: 0.5 },
+  f_thuyen: { n: 'Thuyền gỗ nhỏ', w: 0.9, d: 0.45 },
+  f_phale: { n: 'Đèn pha lê', w: 0.5, d: 0.5, glow: 1 },
 };
 // Quần áo. part: chỗ mặc. Món có trong RECIPES thì phải may mới có.
 export const WEAR = {
@@ -425,6 +475,7 @@ export const WEAR = {
   mulen: { n: 'Mũ len', part: 'hat' },
   no: { n: 'Nơ lớn', part: 'hat' },
   vonghoa: { n: 'Vòng hoa', part: 'hat' },
+  quai: { n: 'Nón quai thao', part: 'hat', cho: 1 },
   // áo
   baba: { n: 'Áo bà ba', part: 'top' },
   yem: { n: 'Yếm vải', part: 'top' },
@@ -460,6 +511,8 @@ export const FISH = {
   tom: { n: 'Tôm càng', sell: 26, w: 5, at: [6, 8, 7] },
   vang: { n: 'Cá chép vàng', sell: 120, w: 1, at: [-1, 6] },
   bang: { n: 'Cá băng', sell: 90, w: 1, at: [4, 3] },
+  mu: { n: 'Cá hang mắt trắng', sell: 48, w: 8, at: [-9] }, // -9: hồ ngầm trong hang pha lê
+  phac: { n: 'Cá pha lê', sell: 170, w: 1, at: [-9] },
 };
 // Món ăn: tên và giá bán (công thức nằm trong RECIPES)
 export const DISHES = {
@@ -478,6 +531,7 @@ export const DISHES = {
   banhthong: { n: 'Bánh hạt thông', sell: 105 },
   baonuong: { n: 'Bánh bao nướng trứng', sell: 110 },
   banhsen: { n: 'Bánh sen sữa', sell: 150 },
+  supnam: { n: 'Súp nấm sáng', sell: 130 },
 };
 // Tính cách của thú: mỗi bạn có một nét riêng, hiện khi vuốt ve
 export const TRAITS = ['hiếu động', 'ham ngủ', 'tò mò', 'nhút nhát', 'tham ăn', 'điệu đà', 'hay hát', 'gan dạ'];

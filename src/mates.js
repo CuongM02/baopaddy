@@ -1,13 +1,18 @@
 // Bạn chơi cùng: capy của người khác trong phòng, bảng tên trên đầu, chấm trên bản đồ, bảng "Chơi cùng" (phím P).
 // Mỗi người giữ vườn và bản lưu riêng. Ở đây chỉ vẽ lại nhân vật của bạn bè theo vị trí họ gửi tới (10 lần mỗi giây),
 // vẽ trễ một chút (DELAY) để luôn có hai mốc mà nội suy cho mượt. Đường truyền ở net.js.
+// Biểu cảm và câu nhắn (phím T, Enter) cũng ở đây, dáng của từng biểu cảm nằm trong emotes.js.
+// Vườn của bạn bè (yard.js): máy nào cũng gửi vườn của mình (sendYard), mỗi người bạn giữ một vườn m.Y; ghé vườn ai thì main.js vẽ vườn đó.
 // Nhà tự ghép của bạn bè cũng hiện ở đây: máy nào cũng gửi G.st của mình (sendHomes), luật nằm ở cuối frame.js.
 import { $, PI, sin, cos, abs, min, hypot, lerp, sm, V } from './kit.js';
 import { ITEMS, WEAR, FABRIC, IC } from './data.js';
 import { chibi, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
 import { buffalo, RIDEY } from './characters.js';
 import { biomeAt, BIOMES, villageNear } from './terrain.js';
-import { makeNet, cleanCode, cleanN, MAXP, MAXH, localPeer } from './net.js';
+import { makeNet, cleanCode, cleanN, cleanM, calm, MAXP, MAXH, MAXM, ROWS, localPeer } from './net.js';
+import { newYard, applyYard } from './yard.js';
+import { EMOTES, PHRASES, emote } from './emotes.js';
+import { SFX } from './sound.js';
 import { frames, ghosts, pack, unpack, setPal, palGone, checkPals, ghostAt, floorAt } from './frame.js';
 
 // Cờ dáng trong tin 's'
@@ -15,9 +20,13 @@ export const F = { ride: 1, sit: 2, swim: 4, air: 8, rise: 16, act: 32, pet: 64,
 const DELAY = 130, // ms vẽ trễ so với tin mới nhất
   SEND = 100, // ms giữa hai lần gửi vị trí
   HOMES = 400, // ms giữa hai lần xem nhà mình có gì đổi để gửi
+  YARD = 700, // ms giữa hai lần xem vườn mình có gì đổi để gửi
   FAR = 160, // xa hơn thì không vẽ
   TAGFAR = 75, // bảng tên mờ dần rồi tắt ở khoảng cách này
   TAGY = 1.62, // bảng tên ngay trên chóp nón
+  SAYT = 6500, // ms câu nhắn hiện trên đầu
+  LOGT = 12000, // ms câu nhắn nằm lại ở góc trái
+  HEAR = 30, // biểu cảm của bạn ở trong khoảng này (mét) thì nghe tiếng
   NAMEKEY = 'baopaddy-name';
 const r2 = (v) => Math.round(v * 100) / 100;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -44,7 +53,8 @@ export function cleanLook(l) {
 
 /**
  * o: { scene, cam, st() -> { G, me, hero, sel, inside, held, playing }, warp(x, z, y) -> đã tới chưa, toast(chữ nhỏ, chữ lớn, icon),
- *   homes(): nhà của bạn bè vừa đổi }. st().cut: { F, y } khung nhà và độ cao đang bị cắt trần (stepFrames)
+ *   homes(): nhà của bạn bè vừa đổi, rows(): vườn mình viết thành các dòng, yard(số, có gì đổi): vườn của bạn vừa đổi,
+ *   visit(số hoặc null) -> đã tới chưa, aid(số, ô): bạn vừa tưới giúp }. st().cut: { F, y } khung nhà và độ cao đang bị cắt trần (stepFrames)
  */
 export function makeCoop(o) {
   const { scene, cam } = o,
@@ -61,10 +71,13 @@ export function makeCoop(o) {
     listT = 0,
     rows = new Map(), // dòng trong danh sách: 'me' hoặc số -> phần tử
     homeT = 0,
+    yardT = 0,
+    grown = new Map(), // vườn mình đã gửi: khóa -> dòng
     palT = 0,
     nid = 1,
     seen = new WeakSet(); // nhà của bạn mà mình đã ghé, để chỉ báo một lần
-  const ids = new WeakMap(), // căn nhà của mình -> mã
+  const self = { bub: null }, // bong bóng trên đầu mình
+    ids = new WeakMap(), // căn nhà của mình -> mã
     sent = new Map(), // mã -> bản đã gửi
     pend = new Map(); // nhà của bạn vừa tới, dựng dần mỗi khung hình một căn
 
@@ -93,7 +106,7 @@ export function makeCoop(o) {
       tag.hidden = true;
       tag.append(document.createElement('i'), document.createElement('span'));
       tags.append(tag);
-      m = { k, n: '', l: null, av: null, buf: null, tag, snaps: [], off: null, ph: 0, bph: 0, sw: 0, tool: -1, s: null };
+      m = { k, n: '', l: null, av: null, buf: null, tag, bub: null, em: null, Y: newYard(), g: -1, snaps: [], off: null, ph: 0, bph: 0, sw: 0, tool: -1, s: null };
       mates.set(k, m);
       if (!old) say('Bạn mới vào phòng', q.n || 'Một bạn mới');
     }
@@ -117,11 +130,13 @@ export function makeCoop(o) {
     mates.delete(k);
     for (const [key, q] of pend) if (q[0] == k) pend.delete(key);
     palGone(who(k));
+    o.yard(k, null);
     o.homes();
     scene.remove(m.av.root);
     m.av.root.traverse((q) => q.geometry && !q.geometry.isInstancedBufferGeometry && q.geometry.dispose());
     if (m.buf) scene.remove(m.buf.root);
     m.tag.remove();
+    pop(m);
     const r = rows.get(k);
     if (r) r.li.remove(), rows.delete(k);
   }
@@ -143,6 +158,20 @@ export function makeCoop(o) {
       n++;
     }
     for (const id of sent.keys()) if (!live.has(id)) sent.delete(id), net.home(id, null);
+  }
+  /** Ô đất, cây, thú nào trong vườn mình vừa đổi thì gửi cho cả phòng. */
+  function sendYard() {
+    const M = o.rows(),
+      out = [];
+    for (const k of grown.keys()) if (!M.has(k) && out.length < ROWS) grown.delete(k), out.push([k]); // bỏ đi gửi trước, mới có gửi sau
+    for (const [k, q] of M) {
+      if (out.length >= ROWS) break;
+      const j = JSON.stringify(q);
+      if (grown.get(k) == j) continue;
+      grown.set(k, j);
+      out.push(q);
+    }
+    if (out.length) net.yard(out);
   }
   /** Dựng nhà của bạn vừa nhận được; báo khi ghé vào. */
   function stepHomes(st, now) {
@@ -179,6 +208,10 @@ export function makeCoop(o) {
     m.off = m.off == null || off < m.off ? off : m.off + (off - m.off) * 0.02;
     S.push(s);
     if (S.length > 40) S.shift();
+    if (s.g != m.g) {
+      m.g = s.g;
+      if (s.g == net.my) say('Ghé thăm vườn của bạn', m.n);
+    }
   }
   /** Vị trí của bạn tại thời điểm hiện tại trừ DELAY, nội suy giữa hai mốc. */
   function sample(m, now) {
@@ -256,6 +289,7 @@ export function makeCoop(o) {
       a.lR.rotation.set(0.35, 0, 0);
       a.body.rotation.x = -0.08;
     }
+    if (m.em && !emote(a, m.em, dt, s.v, !!(f & (F.act | F.pet | F.swim | F.fish | F.held | F.air)), !!(f & (F.ride | F.sit)))) m.em = null;
     a.root.position.set(s.x, s.y, s.z);
     a.root.rotation.y = s.r;
     // cưỡi trâu: con trâu riêng của bạn, dựng khi cần
@@ -277,9 +311,109 @@ export function makeCoop(o) {
     const off = tv.z > 1 || d > TAGFAR || abs(tv.x) > 1.1 || abs(tv.y) > 1.1;
     m.tag.hidden = off;
     if (off) return;
-    m.tag.style.transform = `translate(${((tv.x * 0.5 + 0.5) * innerWidth) | 0}px,${((-tv.y * 0.5 + 0.5) * innerHeight) | 0}px) translate(-50%,-100%)`;
+    const at = `translate(${((tv.x * 0.5 + 0.5) * innerWidth) | 0}px,${((-tv.y * 0.5 + 0.5) * innerHeight) | 0}px) translate(-50%,-100%)`;
+    m.tag.style.transform = at;
     m.tag.style.opacity = (1 - sm(TAGFAR - 25, TAGFAR, d)).toFixed(2);
+    if (m.bub) m.bub.el.style.transform = at + ' translateY(-30px)';
   }
+
+  /* ---------- biểu cảm, câu nhắn: bong bóng trên đầu, dòng chữ ở góc trái, bảng chọn #emo (phím T) ---------- */
+  function pop(q) {
+    if (q.bub) q.bub.el.remove();
+    q.bub = null;
+  }
+  /** Bong bóng trên đầu q (self hoặc một người bạn): biểu cảm số k hoặc câu nhắn m. */
+  function bubble(q, k, m) {
+    pop(q);
+    const el = document.createElement('div');
+    el.className = 'bub' + (k < 0 ? '' : ' ic');
+    el.hidden = true; // step() đặt đúng chỗ rồi mới hiện
+    if (k < 0) el.textContent = m;
+    else el.innerHTML = EMOTES[k].ic;
+    tags.append(el);
+    q.bub = { el, end: performance.now() + (k < 0 ? SAYT : EMOTES[k].d * 1000) };
+  }
+  function stepBubs(st, now) {
+    for (const q of [self, ...mates.values()]) if (q.bub && now > q.bub.end) pop(q);
+    for (const m of mates.values()) if (m.bub) m.bub.el.hidden = m.tag.hidden;
+    if (!self.bub) return;
+    const p = st.hero.root.position;
+    cam.updateMatrixWorld();
+    tv.set(p.x, p.y + TAGY, p.z).project(cam);
+    self.bub.el.hidden = !st.playing || !st.hero.root.visible || tv.z > 1;
+    self.bub.el.style.transform = `translate(${((tv.x * 0.5 + 0.5) * innerWidth) | 0}px,${((-tv.y * 0.5 + 0.5) * innerHeight) | 0}px) translate(-50%,-100%)`;
+  }
+  /** Thêm một dòng vào khung chữ ở góc trái (bạn ở xa vẫn đọc được). */
+  function log(n, col, m) {
+    const d = document.createElement('div'),
+      b = document.createElement('b');
+    b.textContent = n;
+    b.style.color = col;
+    d.append(b, ' ' + m);
+    $('#chat').append(d);
+    while ($('#chat').children.length > 5) $('#chat').firstChild.remove();
+    setTimeout(() => d.remove(), LOGT);
+  }
+  // màu áo tối (chàm, than) chìm vào nền khung chữ: pha sáng lên
+  const ink = (c) => `color-mix(in srgb, ${c} 55%, #fff3d9)`;
+  /** Bạn số i vừa gửi biểu cảm hoặc câu nhắn. */
+  function heard(i, { k, m }) {
+    const q = mates.get(i);
+    if (!q || (k >= 0 ? !EMOTES[k] : !m) || !calm(q)) return;
+    bubble(q, k, m);
+    if (k < 0) {
+      log(q.n, ink(q.col), m);
+      SFX.msg();
+      return;
+    }
+    q.em = { k, t: 0 };
+    const { me } = o.st();
+    if (q.s && hypot(q.s.x - me.x, q.s.z - me.z) < HEAR) SFX.emo(k);
+  }
+  /** Mình làm biểu cảm số k. Chơi một mình cũng được. */
+  function emo(k) {
+    const st = o.st();
+    shut();
+    if (!EMOTES[k] || !st.playing || !calm(self)) return;
+    st.me.em = { k, t: 0 };
+    bubble(self, k);
+    SFX.emo(k);
+    net.send({ t: 'e', k });
+  }
+  /** Mình nhắn một câu cho cả phòng. */
+  function chat(m) {
+    m = cleanM(m);
+    shut();
+    if (!m || !net.on || !calm(self)) return;
+    bubble(self, -1, m);
+    log('Bạn', ink(FABRIC[o.st().G.look.c1] || FABRIC[0]), m);
+    net.send({ t: 'e', k: -1, m });
+  }
+  const shut = () => {
+    $('#emoT').blur();
+    $('#emo').hidden = true;
+  };
+  /** Mở bảng biểu cảm; type: đặt sẵn con trỏ vào ô nhắn. */
+  function panel(type) {
+    $('#emo').hidden = false;
+    $('#emoIn').hidden = !net.on;
+    $('#emoTip').hidden = net.on;
+    $('#emoT').value = '';
+    if (type && net.on) $('#emoT').focus();
+  }
+  $('#emoL').innerHTML = EMOTES.map((e, i) => `<button data-e="${i}" title="${e.n}">${e.ic}<s>${i + 1}</s><em>${e.n}</em></button>`).join('');
+  $('#emoP').innerHTML = PHRASES.map((s) => `<button type="button">${s}</button>`).join('');
+  $('#emoT').maxLength = MAXM;
+  $('#emoL').onclick = (e) => {
+    const b = e.target.closest('[data-e]');
+    if (b) emo(+b.dataset.e);
+  };
+  $('#emoP').onclick = (e) => e.target.tagName == 'BUTTON' && chat(e.target.textContent);
+  $('#emoIn').onsubmit = (e) => {
+    e.preventDefault();
+    chat($('#emoT').value);
+  };
+  $('#bEmo').onclick = $('#bChat').onclick = () => ($('#emo').hidden ? panel() : shut());
 
   /* ---------- vị trí của mình ---------- */
   function mine(st, now) {
@@ -294,7 +428,7 @@ export function makeCoop(o) {
     if (me.fish) f |= F.fish;
     if (st.held) f |= F.held;
     if (st.inside) f |= F.in;
-    return { t: 's', ts: Math.round(now), x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(hero.root.rotation.y), v: r2(hypot(me.vx, me.vz)), f, k: st.sel };
+    return { t: 's', ts: Math.round(now), x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(hero.root.rotation.y), v: r2(hypot(me.vx, me.vz)), f, k: st.sel, g: st.yard ?? -1 };
   }
   function step(dt, t) {
     const st = o.st(),
@@ -316,6 +450,10 @@ export function makeCoop(o) {
         homeT = now;
         sendHomes(st.G);
       }
+      if (now - yardT > YARD) {
+        yardT = now;
+        sendYard();
+      }
     }
     if (mates.size) stepHomes(st, now);
     // mình trong nhà thì không thấy ngoài trời; bạn trong nhà thì ẩn (căn phòng chỉ có ở máy bạn)
@@ -324,7 +462,7 @@ export function makeCoop(o) {
     for (const m of mates.values()) {
       const s = sample(m, now);
       m.s = s;
-      const show = !hide && !!s && !(s.f & F.in) && hypot(s.x - st.me.x, s.z - st.me.z) < FAR;
+      const show = !hide && !!s && !(s.f & F.in) && hypot(s.x - st.me.x, s.z - st.me.z) < FAR && Math.abs(s.y - st.me.y) < 45; // người trong hang và người trên núi không thấy nhau
       m.av.root.visible = show;
       if (!show) {
         if (m.buf) m.buf.root.visible = false;
@@ -340,6 +478,7 @@ export function makeCoop(o) {
       }
       tagAt(m, s);
     }
+    stepBubs(st, now);
     if (!$('#coop').hidden && now - listT > 500) list();
   }
 
@@ -351,8 +490,10 @@ export function makeCoop(o) {
   function doing(s, d) {
     if (!s) return 'đang vào…';
     if (s.f & F.in) return 'đang ở trong nhà';
+    if (s.y < -45) return 'đang ở trong Hang Pha Lê';
     const a = s.f & F.ride ? 'đang cưỡi trâu' : s.f & F.swim ? 'đang bơi' : s.f & F.fish ? 'đang câu cá' : s.f & F.sit ? 'đang ngồi nghỉ' : '',
-      w = where(s.x, s.z);
+      m = s.g >= 0 && mates.get(s.g),
+      w = s.g == net.my ? 'vườn của bạn' : m ? 'vườn của ' + m.n : where(s.x, s.z);
     return [a, w && 'ở ' + w, d != null && 'cách ' + Math.round(d) + ' m'].filter(Boolean).join(', ');
   }
   function row(k) {
@@ -370,7 +511,11 @@ export function makeCoop(o) {
       r.go = document.createElement('button');
       r.go.textContent = 'Đến chỗ bạn';
       r.go.dataset.go = k;
-      li.append(r.go);
+      r.yd = document.createElement('button');
+      r.yd.dataset.yard = k;
+      const bs = document.createElement('div');
+      bs.append(r.yd, r.go);
+      li.append(bs);
     }
     rows.set(k, r);
     $('#coopL').append(li);
@@ -390,6 +535,8 @@ export function makeCoop(o) {
       q.b.textContent = m.n + (m.k == 0 ? ' (chủ phòng)' : '');
       q.s.textContent = doing(s, s && hypot(s.x - st.me.x, s.z - st.me.z));
       q.go.disabled = !s || !!(s.f & F.in) || !!st.inside;
+      q.yd.textContent = st.yard == m.k ? 'Về vườn mình' : 'Ghé vườn';
+      q.yd.disabled = !!st.inside || !Object.keys(m.Y.t).length;
     }
   }
   const link = () => {
@@ -405,6 +552,8 @@ export function makeCoop(o) {
     $('#coopLink').value = on ? link() : '';
     $('#coopMsg').textContent = msg;
     $('#coopMsg').classList.toggle('bad', bad);
+    document.body.classList.toggle('room', on);
+    if (!on && !$('#emoIn').hidden) shut();
     $('#bCoop').textContent = on ? `Chơi cùng (${mates.size + 1})` : 'Chơi cùng';
     if (on) list();
   }
@@ -421,11 +570,16 @@ export function makeCoop(o) {
     open: (code, my, host) => {
       lookJ = '';
       sent.clear();
+      grown.clear();
       status(host ? 'Đã tạo phòng. Gửi mã hoặc link mời cho bạn bè (tối đa ' + MAXP + ' người).' : 'Đã vào phòng ' + code + '.');
+      if (!document.body.classList.contains('tc')) log('Mẹo:', '#ffc94a', 'bấm T để làm biểu cảm, Enter để nhắn cho cả phòng');
     },
     hi: add,
     state: push,
     look: (k, q) => (relook(k, q), ui()),
+    emo: heard,
+    yard: (k, r) => mates.has(k) && o.yard(k, applyYard(mates.get(k).Y, r)),
+    aid: (k, at) => mates.has(k) && o.aid(mates.get(k).n, at),
     home: (k, id, q) => mates.has(k) && pend.set(k + '/' + id, [k, id, q]),
     bye: (k) => {
       const m = mates.get(k);
@@ -495,8 +649,12 @@ export function makeCoop(o) {
   $('#coopName').onchange = () => named();
   $('#coopLeave').onclick = () => (net.leave(), status('Đã rời phòng.'));
   $('#coopL').onclick = (e) => {
-    const b = e.target.closest('[data-go]');
-    if (b) go(+b.dataset.go);
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.go) return go(+b.dataset.go);
+    const k = +b.dataset.yard;
+    if (o.visit(o.st().yard == k ? null : k)) $('#coop').hidden = true;
+    else status('Đang bận (ngồi, câu cá, bế thú, trong nhà…), làm xong rồi ghé nhé.', true);
   };
   $('#coopCopy').onclick = () => {
     const t = link(),
@@ -520,8 +678,13 @@ export function makeCoop(o) {
     create,
     join,
     leave: () => net.leave(),
+    emo,
+    chat,
+    panel,
+    shut,
     net,
     mates,
+    esc,
     F,
     /** Chỗ đứng của bạn bè ngoài trời, để cửa nhà tự mở cho họ. */
     feet: () => [...mates.values()].filter((m) => m.s && !(m.s.f & F.in)).map((m) => m.s),

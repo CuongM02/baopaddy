@@ -46,6 +46,13 @@ export const SFX = {
   water() {
     noise(0.5, 0.35, 2200);
   },
+  /** Tiếng pha lê ngân, n càng lớn càng cao. */
+  chime(n = 1) {
+    const f = 1180 * 1.19 ** n;
+    tone(f, 0.5, 0.12, 'sine');
+    tone(f * 1.5, 0.7, 0.07, 'sine', 0, 0.05);
+    tone(f * 2.02, 0.9, 0.04, 'sine', 0, 0.1);
+  },
   pop() {
     tone(420, 0.12, 0.18, 'sine', 840);
     tone(660, 0.2, 0.12, 'sine', 990, 0.07);
@@ -90,6 +97,22 @@ export const SFX = {
     tone(75, 0.55, 0.32, 'sine', 38);
     noise(0.45, 0.9, 220);
     noise(0.7, 0.3, 2600);
+  },
+  msg() {
+    tone(880, 0.09, 0.1, 'sine');
+    tone(1175, 0.16, 0.09, 'sine', 0, 0.08);
+  },
+  /** Tiếng của từng biểu cảm, theo thứ tự trong EMOTES (emotes.js). */
+  emo(k) {
+    const run = (L, d = 0.14, v = 0.1) => L.forEach(([f, t, to]) => tone(f, d, v, 'sine', to, t));
+    if (k == 0) run([[660, 0, 880], [880, 0.16, 1100]]);
+    else if (k == 1) run([[520, 0, 780], [520, 0.3, 780]]);
+    else if (k == 2) run([[700, 0, 560], [760, 0.13, 600], [700, 0.26, 560], [640, 0.39, 500]], 0.1);
+    else if (k == 3) run([[784, 0], [988, 0.1], [1319, 0.2]], 0.3, 0.08);
+    else if (k == 4) for (let i = 0; i < 7; i++) setTimeout(() => noise(0.05, 0.5, 1900), i * 314);
+    else if (k == 5) run([523, 659, 784, 659, 587, 698, 880, 698].map((f, i) => [f, i * 0.24]), 0.2, 0.09);
+    else if (k == 6) run([[440, 0, 400], [370, 0.32, 300]], 0.36, 0.09);
+    else run([[587, 0, 700], [784, 0.12, 900]]);
   },
   no() {
     tone(200, 0.12, 0.1, 'sine', 150);
