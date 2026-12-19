@@ -65,6 +65,7 @@ export const flora = new T3.Group();
 export const ZERO = new T3.Matrix4().makeScale(0, 0, 0);
 export const cut = new Set(); // id cây đã chặt / đá đã đập (main.js giữ bản lưu)
 export const bare = new Set(); // id cây đã chặt nằm dưới nền nhà tự ghép: không vẽ gốc, không cản đường
+export const away = new Set(); // id cây, đá nằm dưới nhà của bạn chơi cùng: tạm coi như không có, bạn đi thì hiện lại
 
 // ---------- vật liệu ----------
 const LV = 'attribute vec2 aK;attribute float aP;varying vec2 vK;varying float vP;',
@@ -679,6 +680,7 @@ export function pushOut(x, z, r) {
       if (!L) continue;
       for (const s of L) {
         // cây đã chặt còn gốc thấp: vẫn chắn nhưng nhỏ hơn; tre, đá thì hết hẳn
+        if (away.has(s[3])) continue;
         const st = cut.has(s[3]);
         if (st && (s[4] != 'tree' || bare.has(s[3]))) continue;
         const dx = x - s[0],
@@ -712,7 +714,7 @@ export function nearSolid(x, z, maxd, kinds) {
   for (let a = -1; a < 2; a++)
     for (let b = -1; b < 2; b++)
       for (const s of SG.get(sk(ci + a, cj + b)) || []) {
-        if (cut.has(s[3]) || !kinds.includes(s[4])) continue;
+        if (cut.has(s[3]) || away.has(s[3]) || !kinds.includes(s[4])) continue;
         const d = hypot(x - s[0], z - s[1]) - s[2];
         if (d < bd) {
           bd = d;
@@ -1907,7 +1909,7 @@ export function updateFlora(px, pz, t) {
             }
             continue;
           }
-          if (held.has(id)) continue;
+          if (held.has(id) || away.has(id)) continue;
         } else if (floorAt && d2 < 1e4 && floorAt(L.pos[i * 2], L.pos[i * 2 + 1], 0.25)) continue;
         for (let k = 0; k < L.T.length; k++)
           if (d2 < L.T[k].r2) {

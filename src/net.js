@@ -10,13 +10,18 @@
 //   hi  { i, n, l }        chủ -> mọi người: có người mới
 //   s   { i, ts, x, y, z, r, v, f, k }  vị trí, hướng, tốc độ, cờ dáng (xem mates.js), dụng cụ
 //   l   { i, n, l }        đổi tên hoặc bộ đồ
+//   n   { i, id, c, of, x, z, a, y, r }  một căn nhà tự ghép, chia thành of phần (phần thứ c), r: các dòng của pack() trong frame.js.
+//                          of = 0: căn nhà đó không còn. Chủ phòng giữ lại để gửi cho người vào sau.
 //   p   {}                 còn sống (2 giây một lần)
 //   bye { i }              có người rời phòng
 //   full, ver              phòng đã đủ người / khác phiên bản
 import { Peer } from 'peerjs';
 
-export const PROTO = 2, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
+export const PROTO = 3, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
   MAXP = 8; // tối đa người trong một phòng, kể cả chủ phòng
+export const MAXH = 30; // mỗi người gửi tối đa chừng này căn nhà
+const ROWS = 250, // số dòng mỗi phần: PeerJS không nhận tin JSON dài quá 16 KB
+  PARTS = 4;
 const PRE = 'capyvalley-', // tiền tố mã phòng trên máy chủ PeerJS dùng chung
   ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', // bỏ chữ dễ nhầm: I L O 0 1
   QUIET = 20000; // im lặng quá 20 giây thì coi như đã rời
@@ -44,6 +49,19 @@ const num = (v) => (Number.isFinite(+v) ? +v : 0);
 const cleanS = (d) => ({ t: 's', ts: num(d.ts), x: num(d.x), y: num(d.y), z: num(d.z), r: num(d.r), v: num(d.v), f: num(d.f) | 0, k: num(d.k) | 0 });
 const LOOKK = ['sp', 'hat', 'top', 'acc', 'c1', 'c2', 'c3', 'hair', 'hc', 'sk'];
 const cleanL = (l) => Object.fromEntries(LOOKK.filter((k) => l && (typeof l[k] == 'string' || typeof l[k] == 'number')).map((k) => [k, String(l[k]).slice(0, 12)]));
+const cleanR = (q) => (Array.isArray(q) ? q.slice(0, 5).map((v) => (typeof v == 'string' ? v.slice(0, 14) : num(v))) : []);
+const cleanH = (d, i) => ({
+  t: 'n',
+  i,
+  id: num(d.id) | 0,
+  c: num(d.c) | 0,
+  of: Math.min(PARTS, Math.max(0, num(d.of) | 0)),
+  x: num(d.x),
+  z: num(d.z),
+  a: num(d.a),
+  y: num(d.y),
+  r: Array.isArray(d.r) ? d.r.slice(0, ROWS).map(cleanR) : [],
+});
 export const cleanN = (n) =>
   String(n || '')
     .replace(/[\u0000-\u001f]/g, '')
@@ -59,7 +77,8 @@ function why(e) {
 }
 
 /**
- * on: { status(chữ, hỏng), open(mã, số của mình, chủ phòng?), hi(số, {n, l}, có từ trước?), state(số, s), look(số, {n, l}), bye(số), close() }
+ * on: { status(chữ, hỏng), open(mã, số của mình, chủ phòng?), hi(số, {n, l}, có từ trước?), state(số, s), look(số, {n, l}),
+ *   home(số, mã nhà, nhà hoặc null), bye(số), close() }
  * Số của chủ phòng là 0, khách được đánh 1, 2, 3... theo thứ tự vào.
  */
 export function makeNet(on) {
@@ -73,6 +92,7 @@ export function makeNet(on) {
     tick = 0,
     last = null; // chủ phòng: vị trí mới nhất của mình, đưa cho người mới vào
   const kids = new Map(), // chủ phòng: số -> { c, k, n, l, s, seen }
+    homes = new Map(), // số -> Map(mã nhà -> [tin từng phần])
     info = { n: '', l: {} };
   const send1 = (c, m) => {
     try {
@@ -82,11 +102,28 @@ export function makeNet(on) {
   const toAll = (m, skip) => {
     for (const q of kids.values()) if (q !== skip) send1(q.c, m);
   };
+  /** Cất một phần của căn nhà (đã lọc). Đủ các phần thì báo cho game. */
+  function keep(i, m, mine) {
+    const L = homes.get(i) || homes.set(i, new Map()).get(i);
+    if (!m.of) {
+      if (L.delete(m.id) && !mine) on.home(i, m.id, null);
+      return;
+    }
+    if (!m.c) {
+      if (!L.has(m.id) && L.size >= MAXH) return;
+      L.set(m.id, []);
+    }
+    const P = L.get(m.id);
+    if (!P || P.length != m.c) return;
+    P.push(m);
+    if (P.length == m.of && !mine) on.home(i, m.id, { x: m.x, z: m.z, a: m.a, y: m.y, rows: P.flatMap((q) => q.r) });
+  }
   function reset() {
     clearInterval(tick);
     const p = peer;
     peer = up = last = null;
     kids.clear();
+    homes.clear();
     host = false;
     my = -1;
     code = '';
@@ -114,6 +151,7 @@ export function makeNet(on) {
   function drop(q) {
     if (!q || kids.get(q.k) !== q) return;
     kids.delete(q.k);
+    homes.delete(q.k);
     toAll({ t: 'bye', i: q.k });
     on.bye(q.k);
   }
@@ -134,6 +172,7 @@ export function makeNet(on) {
         const m = [{ i: 0, n: info.n, l: info.l, s: last }, ...[...kids.values()].map((o) => ({ i: o.k, n: o.n, l: o.l, s: o.s }))];
         kids.set(q.k, q);
         send1(cn, { t: 'all', you: q.k, m });
+        for (const L of homes.values()) for (const P of L.values()) for (const h of P) send1(cn, h);
         toAll({ t: 'hi', i: q.k, n: q.n, l: q.l }, q);
         on.hi(q.k, q);
         return;
@@ -151,6 +190,10 @@ export function makeNet(on) {
         const m = { t: 'l', i: q.k, n: q.n, l: q.l };
         toAll(m, q);
         on.look(q.k, m);
+      } else if (d.t == 'n') {
+        const m = cleanH(d, q.k);
+        toAll(m, q);
+        keep(q.k, m);
       }
     });
     const gone = () => (clearTimeout(t0), drop(q));
@@ -222,7 +265,8 @@ export function makeNet(on) {
         } else if (d.t == 'hi') on.hi(num(d.i), { n: cleanN(d.n), l: cleanL(d.l) });
         else if (d.t == 's') on.state(num(d.i), cleanS(d));
         else if (d.t == 'l') on.look(num(d.i), { n: cleanN(d.n), l: cleanL(d.l) });
-        else if (d.t == 'bye') on.bye(num(d.i));
+        else if (d.t == 'n') keep(num(d.i), cleanH(d, num(d.i)));
+        else if (d.t == 'bye') homes.delete(num(d.i)), on.bye(num(d.i));
       });
       const gone = () => peer === p && (clearTimeout(t0), fail(my >= 0 ? 'Chủ phòng đã rời đi. Tạo phòng mới để chơi tiếp.' : 'Không vào được phòng ' + c + '.'));
       cn.on('close', gone);
@@ -246,6 +290,16 @@ export function makeNet(on) {
     if (m.t == 's') last = m;
     toAll(m);
   }
+  /** Gửi một căn nhà của mình (q là kết quả của pack()), null là đã dỡ hết. */
+  function home(id, q) {
+    if (!peer || my < 0) return;
+    const of = q ? Math.min(PARTS, Math.ceil(q.rows.length / ROWS)) : 0;
+    for (let c = 0; c < (of || 1); c++) {
+      const m = cleanH(q ? { ...q, id, c, of, r: q.rows.slice(c * ROWS, (c + 1) * ROWS) } : { id }, host ? 0 : my);
+      if (host) toAll(m), keep(0, m, true);
+      else send1(up, m);
+    }
+  }
   function leave() {
     const was = !!peer;
     reset();
@@ -255,6 +309,7 @@ export function makeNet(on) {
     create,
     join,
     send,
+    home,
     leave,
     get code() {
       return code;

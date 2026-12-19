@@ -11,13 +11,15 @@ import { T3, PI, sin, cos, abs, min, max, floor, hypot, clamp, C } from './kit.j
 import { H, WL, EDGE, T, POND, PR, HOUSE, villageNear } from './terrain.js';
 import { col } from './world.js';
 import { vm, mk } from './materials.js';
-import { bare, fordAt, solidsNear, setFloors } from './flora.js';
+import { bare, away, fordAt, solidsNear, setFloors, forage, setForage } from './flora.js';
 import { S, WH, DW, STEPH, STEPD, STEPW, CUT, cutM, wallM, pieceGeo, roofGeo } from './pieces.js';
-import { PIECES } from './data.js';
+import { PIECES, PMATS } from './data.js';
 import { furn } from './home.js';
 export { S, WH };
 
-export const frames = []; // khung nhà đang có trên cảnh
+export const frames = []; // khung nhà đứng lên được: của mình (dữ liệu nằm trong G.st) và của bạn chơi cùng (có own)
+export const ghosts = []; // nhà của bạn chơi cùng trùng chỗ với đồ của mình: chỉ hiện mờ, đi xuyên qua được
+export const hushed = new Set(); // ô vườn có cỏ dại, gỗ, đá nằm dưới nhà của bạn chơi cùng: tạm ẩn
 export const STEP = 0.5; // bước lên được bậc cao chừng này mà không cần nhảy
 const NMAX = 6, // số tầng tối đa
   FAR = 2; // sàn, mái vươn xa chỗ tựa tối đa mấy ô
@@ -260,16 +262,59 @@ function rebuild(F) {
     d.o.position.set(d.x + cos(d.a) * (0.05 - DW), d.y + 0.02, d.z - sin(d.a) * (0.05 - DW));
     d.o.rotation.y = d.a;
   }
-  F.items = (F.d.f || []).map((it) => spawnItem(F, it));
+  // đồ đạc không đổi thì dùng lại, khỏi dựng hình
+  const had = F.items || [];
+  F.items = (F.d.f || []).map((it) => {
+    const i = had.findIndex((q) => q.it === it || (F.own && ['k', 'x', 'z', 'n', 'r'].every((e) => q.it[e] === it[e])));
+    if (i < 0) return spawnItem(F, it);
+    const [q] = had.splice(i, 1);
+    q.it = it;
+    F.g.add(q.o);
+    return q;
+  });
+  for (const q of had) junk(q);
   scene.add(F.g);
-  grounds();
+  if (!F.own) grounds();
+}
+const junk = (q) => q.o.traverse((o) => o.isMesh && o.geometry.dispose());
+/** Bỏ hẳn một khung nhà khỏi cảnh. */
+function scrap(F) {
+  scene.remove(F.g);
+  for (const o of F.g.children) if (o.isInstancedMesh) o.dispose();
+  if (F.roof) F.roof.dispose();
+  for (const q of F.items) junk(q);
 }
 /** Nền nhà vừa đổi: cỏ hoa và gốc cây còn lại ở dưới nền thì ẩn. */
 function grounds() {
   bare.clear();
-  for (const F of frames) if (F.g) for (const s of solidsNear(F.d.x, F.d.z, F.rad + 2)) if (s.cut && covers(s.x, s.z, 0.3)) bare.add(s.id);
+  away.clear();
+  for (const F of frames)
+    if (F.g)
+      for (const s of solidsNear(F.d.x, F.d.z, F.rad + 2))
+        if (s.cut) covers(s.x, s.z, 0.3) && bare.add(s.id);
+        else if (F.own && covers1(F, s.x, s.z, s.kind == 'rock' ? s.r : s.r * 0.6 + 0.25)) away.add(s.id);
+  // đồ của mình nằm dưới nhà bạn bè: quà rừng, cỏ dại, gỗ, đá trong vườn
+  const pals = frames.filter((F) => F.own && F.g),
+    under = (x, z, m) => pals.some((F) => near(F, x, z, m) && covers1(F, x, z, m));
+  for (const q of forage)
+    if (q.on || q.mask) {
+      const m = under(q.x, q.z, 0.25);
+      if (m != !!q.mask) setForage(q, !(q.mask = m));
+    }
+  const was = [...hushed];
+  hushed.clear();
+  if (pals.length)
+    for (const k in tilesOf()) {
+      const [i, j] = k.split(',');
+      if (WILD[tilesOf()[k].t] && under(i * T, j * T, 0.45)) hushed.add(k);
+    }
+  onHush(new Set([...was, ...hushed]));
   setFloors(frames.length ? covers : null);
 }
+const WILD = { weed: 1, log: 1, rock: 1 };
+let onHush = () => {};
+/** f(các ô vừa đổi): main.js ẩn hoặc hiện lại mô hình của ô theo hushed. */
+export const setHush = (f) => (onHush = f);
 /** Số bậc thềm từ sàn xuống tới đất, đi ra theo hướng (c, e) từ mép (x, z). */
 function steps(F, x, z, c, e) {
   for (let q = 1; q <= 16; q++) {
@@ -431,19 +476,22 @@ export const size = (it) => (it.r % 2 ? [FURN[it.k].d, FURN[it.k].w] : [FURN[it.
 
 /* ---------- mỗi khung hình: cửa, cắt mái ---------- */
 let hid = 0;
-/** me: { x, z, y (chân) }. o: { fp, build, cam (vị trí máy quay), door() }. Trả về { F, n, top } nếu đang đứng dưới mái che. */
+/** me: { x, z, y (chân) }. o: { fp, build, cam (vị trí máy quay), door(), pals: chỗ đứng của bạn chơi cùng }. Trả về { F, n, top } nếu đang đứng dưới mái che. */
 export function stepFrames(dt, me, o) {
+  const who = [me, ...(o.pals || [])];
+  for (const F of ghosts) F.g.visible = hypot(me.x - F.d.x, me.z - F.d.z) < F.rad + 230;
   for (const F of frames) {
     const d = hypot(me.x - F.d.x, me.z - F.d.z);
     F.g.visible = d < F.rad + 230;
-    if (d > F.rad + 6) continue;
-    const [lx, lz] = toL(F, me.x, me.z),
-      y = me.y - F.d.y;
+    const P = who.filter((q) => near(F, q.x, q.z, 6)).map((q) => [...toL(F, q.x, q.z), q.y - F.d.y]);
+    if (!P.length && !F.ajar) continue;
+    F.ajar = false; // còn cửa nào chưa khép
     for (const q of F.doors) {
-      const want = hypot(lx - q.x, lz - q.z) < 1.5 && abs(y - q.y) < 1 ? 1 : 0;
-      if (want && q.open < 0.03) o.door();
+      const want = P.some(([x, z, y]) => hypot(x - q.x, z - q.z) < 1.5 && abs(y - q.y) < 1) ? 1 : 0;
+      if (want && q.open < 0.03 && d < F.rad + 6) o.door();
       q.open += (want - q.open) * (1 - Math.exp(-dt * 7));
       q.o.rotation.y = q.a - q.open * 1.75;
+      if (q.open > 0.01) F.ajar = true;
     }
   }
   const f = floorAt(me.x, me.z, me.y + 0.3);
@@ -497,7 +545,8 @@ export function ground(cx, cz, a, F) {
         h = H(x, z);
       lo = min(lo, h);
       hi = max(hi, h);
-      if (!why && frames.some((f) => f != F && near(f, x, z) && covers1(f, x, z, 0.4))) why = 'Sát nhà khác quá';
+      const o = !why && frames.find((f) => f != F && near(f, x, z, 1) && covers1(f, x, z, 0.4));
+      if (o) why = o.own ? 'Sát nhà của bạn bè quá' : 'Sát nhà khác quá';
     }
   if (max(abs(cx), abs(cz)) > EDGE - 8) why = 'Sát rìa thung lũng quá';
   else if (villageNear(cx, cz, 3)) why = 'Đất của làng, không xây ở đây được';
@@ -692,8 +741,7 @@ export function detach(F, k, st) {
   F.d.f = keep;
   const gone = !Object.keys(F.d.p).length;
   if (gone) {
-    scene.remove(F.g);
-    if (F.roof) F.roof.dispose();
+    scrap(F);
     frames.splice(frames.indexOf(F), 1);
     st.splice(st.indexOf(F.d), 1);
     grounds();
@@ -709,28 +757,132 @@ const cellsOf = (it) => {
   for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) L.push([a, b]);
   return L;
 };
-/** Dựng lại mọi khung nhà từ bản lưu. */
+/** Dựng lại mọi khung nhà của mình từ bản lưu (nhà của bạn chơi cùng giữ nguyên). */
 export function loadFrames(sc, st, tiles) {
   scene = sc;
   tilesOf = tiles;
-  for (const F of frames) {
-    scene.remove(F.g);
-    if (F.roof) F.roof.dispose();
-  }
-  frames.length = 0;
+  const pals = [...frames, ...ghosts].filter((F) => F.own);
+  for (const F of frames) if (!F.own) scrap(F);
+  frames.length = ghosts.length = 0;
   for (const d of st) {
     const F = { d };
     frames.push(F);
     rebuild(F);
   }
+  for (const F of pals) settle(F);
   grounds();
 }
+
+/* ---------- nhà của bạn chơi cùng ---------- */
+const FITEM = 300; // số món đồ tối đa gửi đi của một căn nhà
+/** Căn nhà viết gọn để gửi đi: mảnh là [mã, mảnh, vật liệu, r], món đồ là [món, x, z, tầng, r]. */
+export const pack = (d) => ({
+  x: d.x,
+  z: d.z,
+  a: d.a,
+  y: d.y,
+  rows: [
+    ...Object.entries(d.p)
+      .slice(0, PMAX)
+      .map(([k, [q, m, r]]) => [k, q, m, r || 0]),
+    ...d.f.slice(0, FITEM).map((it) => [it.k, +it.x.toFixed(2), +it.z.toFixed(2), it.n, it.r]),
+  ],
+});
+const own = (o, k) => typeof k == 'string' && Object.prototype.hasOwnProperty.call(o, k),
+  inR = (v, a, b) => Number.isInteger(v) && v >= a && v <= b,
+  KEYRE = /^([fhvcsrt]):(-?\d{1,2}),(-?\d{1,2}),(\d)$/;
+/** Mảnh loại kind có nằm đúng kiểu chỗ (t, tầng n) không. */
+const fits = (t, n, kind) =>
+  t == 'f' ? kind == (n ? 'san' : 'mong') : t == 'h' || t == 'v' ? own(WALL, kind) || kind == 'lancan' : t == 'c' ? kind == 'cot' : t == 'r' ? n > 0 && kind == 'mai' : t == 't' ? n < 4 && kind == 'thang' : n < NMAX && kind == 'thang';
+/** Đọc căn nhà nhận từ máy khác: chỉ giữ mảnh và món đồ có thật, đúng chỗ. null là không dùng được. */
+export function unpack(q) {
+  const d = { x: q.x, z: q.z, a: q.a, y: q.y, p: {}, f: [] };
+  if (![d.x, d.z, d.a, d.y].every(Number.isFinite) || max(abs(d.x), abs(d.z)) > EDGE || abs(d.a) > 100 || abs(d.y - H(d.x, d.z)) > 9) return null;
+  let n = 0;
+  for (const o of q.rows) {
+    const k = typeof o[0] == 'string' && KEYRE.exec(o[0]);
+    if (k) {
+      if (n++ < PMAX && own(PMATS, o[2]) && +k[4] <= NMAX && fits(k[1], +k[4], o[1]) && inR(o[3], 0, 3)) d.p[o[0]] = [o[1], o[2], k[1] == 'r' ? o[3] % 3 : o[3]];
+    } else if (d.f.length < FITEM && own(FURN, o[0]) && max(abs(o[1]), abs(o[2])) < 260 && inR(o[3], 0, NMAX) && inR(o[4], 0, 3)) d.f.push({ k: o[0], x: o[1], z: o[2], n: o[3], r: o[4] });
+  }
+  return Object.keys(d.p).some((k) => k[0] == 'f' && k.endsWith(',0')) ? d : null;
+}
+const ghostM = new T3.MeshBasicMaterial({ color: 0xcfe6ff, vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false });
+/** Nhà F của bạn có trùng chỗ với nhà khác, luống đất, công trình trong vườn mình không. */
+function clash(F) {
+  for (const k in F.d.p) {
+    const o = parse(k);
+    if (o.t != 'f' || o.n) continue;
+    for (const u of [-0.48, 0, 0.48])
+      for (const w of [-0.48, 0, 0.48]) {
+        const [x, z] = toW(F, (o.i + u) * S, (o.j + w) * S);
+        if (frames.some((f) => f != F && near(f, x, z) && covers1(f, x, z, 0))) return true;
+      }
+  }
+  const t = tilesOf();
+  for (const k in t) {
+    if (WILD[t[k].t]) continue;
+    const [i, j] = k.split(',');
+    if (near(F, i * T, j * T, 0.45) && covers1(F, i * T, j * T, 0.45)) return true;
+  }
+  return false;
+}
+/** Xếp nhà của bạn vào frames (đứng lên được) hoặc ghosts (hiện mờ). */
+function settle(F) {
+  for (const L of [frames, ghosts]) if (L.includes(F)) L.splice(L.indexOf(F), 1);
+  F.ghost = clash(F);
+  (F.ghost ? ghosts : frames).push(F);
+  for (const q of F.g.children)
+    if (q.userData.wall) {
+      q.material = F.ghost ? ghostM : wallM;
+      q.castShadow = q.receiveShadow = !F.ghost;
+    }
+  for (const q of F.items) q.o.visible = !F.ghost;
+}
+const palsOf = (who) => [...frames, ...ghosts].filter((F) => F.own && (!who || F.own == who));
+/** Nhà mã id của bạn who vừa tới hoặc vừa đổi; d null là đã dỡ. who là chữ khác rỗng. */
+export function setPal(who, id, d) {
+  let F = palsOf(who).find((q) => q.id === id);
+  if (!d) {
+    if (F) dropPals([F]);
+    return;
+  }
+  if (F) F.d = d;
+  else F = { own: who, id, d };
+  rebuild(F);
+  settle(F);
+  grounds();
+}
+function dropPals(L) {
+  if (!L.length) return;
+  for (const F of L) {
+    for (const A of [frames, ghosts]) if (A.includes(F)) A.splice(A.indexOf(F), 1);
+    scrap(F);
+  }
+  checkPals();
+  grounds();
+}
+/** Bạn who rời phòng: bỏ mọi nhà của bạn đó. */
+export const palGone = (who) => dropPals(palsOf(who));
+/** Vườn mình có thể vừa đổi: xét lại nhà nào trùng chỗ. */
+export function checkPals() {
+  const L = palsOf().filter((F) => clash(F) != F.ghost);
+  for (const F of L) settle(F);
+  if (L.length) grounds();
+}
+/** Độ cao sàn của nhà bạn vừa dựng trùm lên chỗ người đang đứng dưới đất; null nếu không bị trùm. */
+export function buried(x, z, y) {
+  const F = frames.find((f) => f.own && y < f.d.y - STEP && near(f, x, z) && covers1(f, x, z, 0));
+  return F ? F.d.y : null;
+}
+/** Căn nhà mờ mà điểm (x, z) đang ở trong. */
+export const ghostAt = (x, z) => ghosts.find((F) => near(F, x, z) && covers1(F, x, z, 0));
 
 /* ---------- bày đồ đạc ---------- */
 /** Chỗ đặt món k trên sàn: trước mặt người chơi, bắt lưới 0,25 m theo hướng nhà. */
 export function itemSpot(me, k, r) {
   const f = floorAt(me.x, me.z, me.y + 0.3);
-  if (!f) return null;
+  if (!f || f.F.own) return null; // nhà của bạn chơi cùng: không bày đồ được
   const { F } = f,
     n = f.n,
     it = { k, r, n, x: 0, z: 0 },
@@ -772,7 +924,7 @@ export function dropItem(F, q) {
   F.d.f.splice(F.d.f.indexOf(q.it), 1);
   F.items.splice(F.items.indexOf(q), 1);
   F.g.remove(q.o);
-  q.o.traverse((o) => o.isMesh && o.geometry.dispose());
+  junk(q);
 }
 /** Món đồ ngay trước mặt người chơi, cùng tầng. */
 export function itemAhead(me) {

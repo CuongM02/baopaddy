@@ -1,17 +1,20 @@
 // Bạn chơi cùng: capy của người khác trong phòng, bảng tên trên đầu, chấm trên bản đồ, bảng "Chơi cùng" (phím P).
 // Mỗi người giữ vườn và bản lưu riêng. Ở đây chỉ vẽ lại nhân vật của bạn bè theo vị trí họ gửi tới (10 lần mỗi giây),
 // vẽ trễ một chút (DELAY) để luôn có hai mốc mà nội suy cho mượt. Đường truyền ở net.js.
+// Nhà tự ghép của bạn bè cũng hiện ở đây: máy nào cũng gửi G.st của mình (sendHomes), luật nằm ở cuối frame.js.
 import { $, PI, sin, cos, abs, min, hypot, lerp, sm, V } from './kit.js';
 import { ITEMS, WEAR, FABRIC, IC } from './data.js';
 import { chibi, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
 import { buffalo, RIDEY } from './characters.js';
 import { biomeAt, BIOMES, villageNear } from './terrain.js';
-import { makeNet, cleanCode, cleanN, MAXP, localPeer } from './net.js';
+import { makeNet, cleanCode, cleanN, MAXP, MAXH, localPeer } from './net.js';
+import { frames, ghosts, pack, unpack, setPal, palGone, checkPals, ghostAt, floorAt } from './frame.js';
 
 // Cờ dáng trong tin 's'
 export const F = { ride: 1, sit: 2, swim: 4, air: 8, rise: 16, act: 32, pet: 64, fish: 128, held: 256, in: 512 };
 const DELAY = 130, // ms vẽ trễ so với tin mới nhất
   SEND = 100, // ms giữa hai lần gửi vị trí
+  HOMES = 400, // ms giữa hai lần xem nhà mình có gì đổi để gửi
   FAR = 160, // xa hơn thì không vẽ
   TAGFAR = 75, // bảng tên mờ dần rồi tắt ở khoảng cách này
   TAGY = 1.62, // bảng tên ngay trên chóp nón
@@ -40,7 +43,8 @@ export function cleanLook(l) {
 }
 
 /**
- * o: { scene, cam, st() -> { G, me, hero, sel, inside, held, playing }, warp(x, z) -> đã tới chưa, toast(chữ nhỏ, chữ lớn, icon) }
+ * o: { scene, cam, st() -> { G, me, hero, sel, inside, held, playing }, warp(x, z, y) -> đã tới chưa, toast(chữ nhỏ, chữ lớn, icon),
+ *   homes(): nhà của bạn bè vừa đổi }. st().cut: { F, y } khung nhà và độ cao đang bị cắt trần (stepFrames)
  */
 export function makeCoop(o) {
   const { scene, cam } = o,
@@ -55,7 +59,14 @@ export function makeCoop(o) {
     lookT = 0,
     lookJ = '',
     listT = 0,
-    rows = new Map(); // dòng trong danh sách: 'me' hoặc số -> phần tử
+    rows = new Map(), // dòng trong danh sách: 'me' hoặc số -> phần tử
+    homeT = 0,
+    palT = 0,
+    nid = 1,
+    seen = new WeakSet(); // nhà của bạn mà mình đã ghé, để chỉ báo một lần
+  const ids = new WeakMap(), // căn nhà của mình -> mã
+    sent = new Map(), // mã -> bản đã gửi
+    pend = new Map(); // nhà của bạn vừa tới, dựng dần mỗi khung hình một căn
 
   const myName = () => cleanN($('#coopName').value);
   const say = (s, n) => $('#coop').hidden && o.toast(s, esc(n), IC.non);
@@ -104,12 +115,58 @@ export function makeCoop(o) {
     const m = mates.get(k);
     if (!m) return;
     mates.delete(k);
+    for (const [key, q] of pend) if (q[0] == k) pend.delete(key);
+    palGone(who(k));
+    o.homes();
     scene.remove(m.av.root);
     m.av.root.traverse((q) => q.geometry && !q.geometry.isInstancedBufferGeometry && q.geometry.dispose());
     if (m.buf) scene.remove(m.buf.root);
     m.tag.remove();
     const r = rows.get(k);
     if (r) r.li.remove(), rows.delete(k);
+  }
+  /* ---------- nhà tự ghép ---------- */
+  const who = (k) => 'b' + k; // chủ phòng là số 0, nên đổi ra chữ cho khác rỗng
+  /** Nhà nào của mình mới hoặc vừa đổi thì gửi cho cả phòng. */
+  function sendHomes(G) {
+    const live = new Set();
+    let n = 0;
+    for (const d of G.st.slice(0, MAXH)) {
+      if (!ids.has(d)) ids.set(d, nid++);
+      const id = ids.get(d);
+      live.add(id);
+      if (n >= 4) continue;
+      const j = JSON.stringify(d);
+      if (sent.get(id) == j) continue;
+      sent.set(id, j);
+      net.home(id, pack(d));
+      n++;
+    }
+    for (const id of sent.keys()) if (!live.has(id)) sent.delete(id), net.home(id, null);
+  }
+  /** Dựng nhà của bạn vừa nhận được; báo khi ghé vào. */
+  function stepHomes(st, now) {
+    let ch = false;
+    for (const [key, [k, id, q]] of pend) {
+      pend.delete(key);
+      setPal(who(k), id, q && unpack(q));
+      ch = true;
+      if (q) break;
+    }
+    if (now - palT > 2000) {
+      palT = now;
+      checkPals();
+      ch = true;
+    }
+    if (ch) o.homes();
+    if (!st.playing || st.inside) return;
+    const F = (st.me.on && st.me.F) || ghostAt(st.me.x, st.me.z);
+    if (!F || !F.own || seen.has(F)) return;
+    const m = mates.get(+F.own.slice(1));
+    if (!m) return;
+    seen.add(F);
+    if (F.ghost) say('Trùng chỗ với đồ trong vườn bạn nên chỉ hiện mờ', 'Nhà của ' + m.n);
+    else say('Ghé thăm', 'Nhà của ' + m.n);
   }
   function push(k, s) {
     const m = mates.get(k);
@@ -255,7 +312,12 @@ export function makeCoop(o) {
           net.send({ t: 'l', n: myName(), l: st.G.look });
         }
       }
+      if (now - homeT > HOMES) {
+        homeT = now;
+        sendHomes(st.G);
+      }
     }
+    if (mates.size) stepHomes(st, now);
     // mình trong nhà thì không thấy ngoài trời; bạn trong nhà thì ẩn (căn phòng chỉ có ở máy bạn)
     const hide = !st.playing || !!st.inside;
     let mat = false;
@@ -271,6 +333,11 @@ export function makeCoop(o) {
       }
       if (!mat) cam.updateMatrixWorld(), (mat = true);
       pose(m, s, dt, t);
+      // trần nhà đang cắt để nhìn vào phòng mình: bạn ở tầng trên cũng ẩn theo, không thì trông như lơ lửng (bảng tên vẫn còn)
+      if (st.cut && s.y > st.cut.y - 0.4) {
+        const f = floorAt(s.x, s.z, s.y + 0.3);
+        if (f && f.F == st.cut.F) m.av.root.visible = false;
+      }
       tagAt(m, s);
     }
     if (!$('#coop').hidden && now - listT > 500) list();
@@ -353,11 +420,13 @@ export function makeCoop(o) {
     },
     open: (code, my, host) => {
       lookJ = '';
+      sent.clear();
       status(host ? 'Đã tạo phòng. Gửi mã hoặc link mời cho bạn bè (tối đa ' + MAXP + ' người).' : 'Đã vào phòng ' + code + '.');
     },
     hi: add,
     state: push,
     look: (k, q) => (relook(k, q), ui()),
+    home: (k, id, q) => mates.has(k) && pend.set(k + '/' + id, [k, id, q]),
     bye: (k) => {
       const m = mates.get(k);
       if (m) say('Đã rời phòng', m.n);
@@ -411,7 +480,7 @@ export function makeCoop(o) {
     const m = mates.get(k),
       s = m && m.snaps[m.snaps.length - 1];
     if (!s || s.f & F.in) return;
-    if (o.warp(s.x, s.z)) {
+    if (o.warp(s.x, s.z, s.y)) {
       $('#coop').hidden = true;
       o.toast('Đã tới chỗ', esc(m.n), IC.non);
     } else status('Đang bận (ngồi, câu cá, bế thú, trong nhà…), làm xong rồi đến nhé.', true);
@@ -454,6 +523,10 @@ export function makeCoop(o) {
     net,
     mates,
     F,
+    /** Chỗ đứng của bạn bè ngoài trời, để cửa nhà tự mở cho họ. */
+    feet: () => [...mates.values()].filter((m) => m.s && !(m.s.f & F.in)).map((m) => m.s),
+    /** Nhà của bạn bè trên bản đồ: [x, z, màu áo]. */
+    homes: () => [...frames, ...ghosts].filter((h) => h.own).map((h) => [h.d.x, h.d.z, (mates.get(+h.own.slice(1)) || {}).col || '#d08a4a']),
     /** Chấm trên bản đồ: [x, z, màu áo] của bạn bè đang ở ngoài trời. */
     pins: () =>
       [...mates.values()]

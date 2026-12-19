@@ -1,8 +1,9 @@
 """Thử "Chơi cùng" với hai trình duyệt riêng (hai bản lưu riêng). Chạy sau `npm run single`: python3 scripts/coop.py [--cloud]
 Tự bật máy chủ PeerJS trên máy (node_modules/peer, cổng 9000); hai trang mở với ?peer=127.0.0.1:9000.
 --cloud: dùng máy chủ PeerJS công khai như bản đăng web (cần mạng).
-Mít tạo phòng, Xoài vào bằng mã; cả hai đi, nhảy, cưỡi trâu, vào nhà, đổi đồ, rời phòng. Ảnh lưu ở shots/coop_*.png."""
-import os, sys, time, socket, shutil, subprocess, pathlib
+nha: chỉ thử phần thấy nhà tự ghép của nhau.
+Mít tạo phòng, Xoài vào bằng mã; cả hai đi, nhảy, cưỡi trâu, vào nhà, đổi đồ, ghé nhà tự ghép của nhau, rời phòng. Ảnh lưu ở shots/coop_*.png."""
+import os, re, sys, time, socket, shutil, subprocess, pathlib
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT=ROOT+'/shots'; os.makedirs(OUT,exist_ok=True)
 CLOUD='--cloud' in sys.argv; PORT=9000; errs=[]; res=[]
@@ -13,6 +14,8 @@ CHROME=next((c for c in [shutil.which('google-chrome'),shutil.which('chromium'),
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] if c and os.path.isfile(c)),None)
 URL=pathlib.Path(ROOT,'dist','baopaddy.html').as_uri()+('' if CLOUD else f'?peer=127.0.0.1:{PORT}')
 SNAP="()=>{const v=baopaddy;v.camera.updateMatrixWorld();for(let i=0;i<2;i++){v.step(.016);v.shot()}}"
+# dựng nhà hai tầng 3×3 ô giống bài thử trong test.py
+GHEP=re.search(r'GHEP="""(.*?)"""',open(ROOT+'/scripts/test.py',encoding='utf-8').read(),re.S).group(1)
 def ok(c,s): res.append(('ok ' if c else 'SAI ')+s)
 
 srv=None
@@ -69,6 +72,56 @@ try:
     ok(until(A,"baopaddy.coop.mates.size==1",5000,A,B),'Mít thấy Xoài vào')
     ok(A.evaluate("baopaddy.coop.mates.get(1)?.l.sp")=='meo','Mít thấy Xoài là mèo mặc váy (bộ đồ theo người chơi)')
     ok(B.evaluate("baopaddy.coop.mates.get(0)?.n")=='Mít' and A.evaluate("baopaddy.coop.mates.get(1)?.n")=='Xoài','tên hai bên: '+str(B.evaluate("baopaddy.coop.mates.get(0)?.n"))+' / '+str(A.evaluate("baopaddy.coop.mates.get(1)?.n")))
+    # 1b. nhà tự ghép: Mít dựng nhà ở chỗ mà bên Xoài còn cây, Xoài thấy, đi vào, lên lầu
+    HOUSE="()=>{const L=baopaddy.frames.filter(F=>F.own),F=L[0];return {n:L.length,g:baopaddy.ghosts.length,p:F?Object.keys(F.d.p).length:0,f:F?F.d.f.length:0,x:F&&F.d.x,y:F&&F.d.y,z:F&&F.d.z}}"
+    NHA=A.evaluate("()=>{"+GHEP+"""const v=baopaddy,K=['tree','rock','bamboo','pine','cactus','palm'];let t=null;for(let x=20;x<60&&!t;x++)for(let z=20;z<60&&!t;z++){const q=v.nearSolid(x,z,.3,['tree']);if(q)t=q}
+      for(let i=0;i<60;i++){const q=v.nearSolid(t.x+2.6,t.z+2.6,9,[...new Set([t.kind,...K])]);if(!q)break;v.cut.add(q.id);v.G.cut[q.id]=v.G.day}
+      const F=nha(t.x,t.z),d=F.d;d.f.push({k:'f_ghe',x:2.6,z:2.75,n:0,r:0});v.reFrames();return {x:d.x,y:d.y,z:d.z,p:Object.keys(d.p).length,t:[t.x,t.z,t.id],hit:Math.hypot(d.x-t.x,d.z-t.z)<.1}}""")
+    ok(NHA['hit'] and B.evaluate("t=>!!baopaddy.nearSolid(t[0],t[1],.3,['tree'])",NHA['t']),'nhà của Mít nằm đúng chỗ cây còn sống bên Xoài')
+    ok(until(B,"baopaddy.frames.some(F=>F.own)",6000,A,B),'Xoài nhận được nhà của Mít')
+    h=B.evaluate(HOUSE); ok(h['n']==1 and h['p']==NHA['p'] and h['f']==1 and abs(h['y']-NHA['y'])<.01,f'nhà đủ mảnh và đồ đạc: {h["p"]}/{NHA["p"]} mảnh, {h["f"]} món')
+    t=B.evaluate("t=>{const v=baopaddy;return [!!v.nearSolid(t[0],t[1],.3,['tree']),t[2] in v.G.cut,v.forage.filter(f=>f.on&&v.covers(f.x,f.z,.2)).length,v.G.st.length]}",NHA['t'])
+    ok(t==[False,False,0,0],'cây của Xoài chỗ đó tạm ẩn, bản lưu không đổi: '+str(t))
+    # Mít lên lầu, Xoài đi bộ vào cửa
+    A.evaluate("()=>{const v=baopaddy,d=v.frames[0].d,me=v.me;me.x=d.x+3.4;me.z=d.z+4.6;me.base=d.y+2.6;me.on=true;me.ry=0;v.step(.01)}"); pump(600,A,B)
+    m=B.evaluate(MATE,0); fl=B.evaluate("m=>{const f=baopaddy.floorAt(m.x,m.z,m.y+.3);return f&&f.y}",m)
+    ok(m and fl and abs(m['y']-NHA['y']-2.6)<.12 and abs(fl-NHA['y']-2.6)<.01,'Mít đứng trên lầu, Xoài thấy Mít đứng đúng trên sàn lầu')
+    B.evaluate("()=>{const v=baopaddy,d=v.frames[0].d,me=v.me;v.G.h=10;v.G.wx=0;me.x=d.x+5.5;me.z=d.z+14;me.ry=Math.PI;v.cam({yaw:.3,pitch:.12,dist:6});for(let i=0;i<20;i++)v.step(.05)}"); pump(300,A,B); shot(B,'nha')
+    B.evaluate("()=>{const v=baopaddy,d=v.frames[0].d,me=v.me;me.x=d.x+2.6;me.z=d.z+9.2;me.ry=Math.PI;v.cam({yaw:0,pitch:.3,dist:6});dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW'}))}"); pump(2600,A,B)
+    B.evaluate("dispatchEvent(new KeyboardEvent('keyup',{code:'KeyW'}))"); pump(300,A,B)
+    w=B.evaluate("()=>{const v=baopaddy,d=v.frames[0].d,me=v.me;return [me.z-d.z,me.base-d.y,me.on,!!(me.F&&me.F.own),!!v.under]}")
+    ok(w[0]<6 and abs(w[1])<.05 and w[2] and w[3] and w[4],'Xoài đi bộ qua cửa vào nhà Mít: '+str([round(w[0],2),round(w[1],2)]+w[2:]))
+    B.evaluate("()=>{const v=baopaddy,d=v.frames[0].d,me=v.me;me.x=d.x+2.6;me.z=d.z+3.5;me.ry=Math.PI;v.cam({yaw:.3,pitch:.5,dist:7});v.step(.01)}"); pump(500,A,B)
+    c=B.evaluate("()=>{const c=baopaddy.ctx();return c&&[c.n,!c.alt]}"); ok(c==['Ngồi',True],'ghế nhà Mít: ngồi nhờ được, không cất được '+str(c)); shot(B,'trongnha')
+    m=B.evaluate(MATE,0); cu=B.evaluate("()=>{const c=baopaddy.coop;return [!!baopaddy.under,c.mates.get(0).s.y-baopaddy.frames[0].d.y]}"); ok(m and not m['vis'],'đứng tầng trệt: Mít ở trên lầu ẩn theo trần nhà '+str([m['vis'],m['tag']]+cu))
+    c=B.evaluate("()=>{const v=baopaddy;v.save();const py=v.G.py;v.startGhep('go');v.ghep.k='do';v.aim([0,0]);v.step(.05);v.step(.5);const a=v.aimSpot();v.endBuild();const s=v.freshSpot(v.me.x,v.me.z,0);return [py,!!a,s.ok,s.why]}")
+    ok(c==[None,False,False,'Sát nhà của bạn bè quá'],'Xoài không dỡ, không xây đè được nhà của Mít: '+str(c))
+    # nút Đến chỗ bạn: lên thẳng lầu
+    B.evaluate("()=>{const v=baopaddy;v.me.x=0;v.me.z=9;v.me.on=false;v.me.base=v.H(0,9);v.step(.01);v.coop.open();v.step(.6);document.querySelector('#coopL [data-go=\"0\"]').click();for(let i=0;i<5;i++)v.step(.05)}")
+    w=B.evaluate("()=>{const v=baopaddy,d=v.frames[0].d;return [v.me.base-d.y,Math.hypot(v.me.x-d.x-3.4,v.me.z-d.z-4.6)]}"); ok(abs(w[0]-2.6)<.05 and w[1]<1.2,'đến chỗ bạn đang trên lầu: lên thẳng lầu '+str([round(q,2) for q in w]))
+    # Mít sửa nhà: Xoài thấy ngay
+    A.evaluate("()=>{const v=baopaddy,F=v.frames[0];v.detach(F,'h:0,3,0',v.G.st)}"); ok(until(B,f"Object.keys(baopaddy.frames[0].d.p).length<{NHA['p']}",4000,A,B),'Mít dỡ một bức tường: nhà bên Xoài đổi theo')
+    # tin lạ: mảnh không có thật bị bỏ, nhà hỏng thì không dựng
+    B.evaluate("()=>{const n=baopaddy.coop.net,H=baopaddy.H(-60,40);n.home(901,{x:-60,z:40,a:0,y:H+.3,rows:[['f:0,0,0','mong','go',0],['f:1,0,0','mong','__proto__',0],['h:0,0,0','constructor','go',0],['r:0,0,0','mai','go',0],['s:0,0,0','tuong','go',0],['toString',0,0,0,0],['f_ghe',0,0,0,0],[],'x',null]});n.home(902,{x:NaN,z:0,a:0,y:0,rows:[]});n.home(903,{x:10,z:60,a:0,y:500,rows:[['f:0,0,0','mong','go',0]]})}")
+    until(A,"baopaddy.frames.some(F=>F.own)",4000,A,B); pump(500,A,B)
+    c=A.evaluate("()=>baopaddy.frames.filter(F=>F.own).map(F=>[F.id,Object.keys(F.d.p).join(),F.d.f.length])"); ok(c==[[901,'f:0,0,0',1]],'nhà lạ bị lọc: '+str(c))
+    B.evaluate("baopaddy.coop.net.home(901,null)"); ok(until(A,"!baopaddy.frames.some(F=>F.own)",4000,A,B),'báo nhà đã dỡ thì bên kia bỏ nhà')
+    # Xoài rời phòng lúc đang trên lầu: rơi xuống đất, cây hiện lại
+    B.evaluate("()=>{baopaddy.coop.leave();for(let i=0;i<40;i++)baopaddy.step(.05)}")
+    w=B.evaluate("t=>{const v=baopaddy;return [v.frames.length,!!v.nearSolid(t[0],t[1],.3,['tree']),Math.abs(v.me.base-v.H(v.me.x,v.me.z))<.02,v.me.jy>0,v.forage.filter(f=>f.mask).length]}",NHA['t'])
+    ok(w==[0,True,True,False,0],'Xoài rời phòng: nhà Mít biến mất, cây hiện lại, Xoài rơi xuống đất '+str(w))
+    # Xoài cũng có nhà ở đúng chỗ đó: hai bên thấy nhà của nhau hiện mờ
+    B.evaluate("d=>{const v=baopaddy;for(const q of d.t?[0]:[]){}const s=v.freshSpot(d.x+14,d.z,0);v.attach({F:null,k:'f:0,0,0',x:d.x+2.6,z:d.z+2.6,a:.3,y:d.y+.1,r:0},'mong','tre',v.G.st);v.me.x=d.x+2;v.me.z=d.z+13;v.me.on=false;v.me.base=v.H(v.me.x,v.me.z)}",NHA)
+    B.evaluate("c=>baopaddy.coop.join(c,'Xoài')",code); until(B,"baopaddy.coop.net.on&&baopaddy.ghosts.length",25000,A,B); until(A,"baopaddy.ghosts.length",4000,A,B)
+    g=[B.evaluate(HOUSE),A.evaluate(HOUSE)]; ok([q['n'] for q in g]==[0,0] and [q['g'] for q in g]==[1,1],'trùng chỗ: vào lại phòng thì hai bên thấy nhà kia hiện mờ '+str([(q['n'],q['g']) for q in g]))
+    B.evaluate("()=>{const v=baopaddy;v.cam({yaw:.3,pitch:.14,dist:7});for(let i=0;i<10;i++)v.step(.05)}"); pump(300,A,B); shot(B,'nhamo')
+    B.evaluate("()=>{const v=baopaddy;v.detach(v.frames.find(F=>!F.own),'f:0,0,0',v.G.st)}"); ok(until(B,"baopaddy.ghosts.length==0&&baopaddy.frames.length==1",6000,A,B),'Xoài dỡ nhà mình: nhà của Mít thành nhà thật')
+    if 'nha' in sys.argv:
+        for r in res: print(r)
+        print('giây',round(time.time()-t0)); print('LỖI' if errs else 'Không có lỗi',list(dict.fromkeys(errs))[:6]); b.close(); raise SystemExit
+    # mở phòng mới: Xoài lại là số 1 như các bước sau cần
+    A.evaluate("baopaddy.coop.create('Mít')"); until(A,"baopaddy.coop.net.on",20000); code=A.evaluate("baopaddy.coop.net.code")
+    B.evaluate("c=>baopaddy.coop.join(c,'Xoài')",code); ok(until(B,"baopaddy.coop.net.on&&baopaddy.frames.some(F=>F.own)",25000,A,B) and A.evaluate("baopaddy.coop.mates.has(1)"),'phòng mới: Xoài lại thấy nhà của Mít')
     # 2. vị trí: Mít đứng ngoài vườn, Xoài đứng cách 4 m nhìn về phía Mít
     A.evaluate("()=>{const v=baopaddy;v.me.x=-2;v.me.z=9;v.me.ry=0.4;v.step(.001)}")
     B.evaluate("()=>{const v=baopaddy;v.me.x=-2;v.me.z=13;v.me.ry=Math.PI;v.cam({yaw:0.25,pitch:.22,dist:6});v.step(.001)}")
@@ -155,6 +208,7 @@ try:
     # 14. mở link mời: tự vào phòng (tên Xoài đã nhớ trong máy)
     B.close(); B=page(link,Bc)
     ok(until(A,"baopaddy.coop.mates.size==1",25000,A,B),'mở link mời là vào thẳng phòng')
+    ok(until(B,"baopaddy.frames.some(F=>F.own)",6000,A,B),'người vào sau cũng thấy nhà của Mít')
     # 15. đóng hẳn trang: chủ phòng xóa bạn ngay
     B.close()
     ok(until(A,"baopaddy.coop.mates.size==0",8000,A),'Xoài đóng trang: Mít thấy Xoài rời đi')

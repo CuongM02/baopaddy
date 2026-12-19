@@ -117,8 +117,11 @@ import {
 } from './flora.js';
 import { cracker, stepShards, shardCount } from './rocks.js';
 import { makeCoop } from './mates.js';
-import { frames, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW } from './frame.js';
+import { frames, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW, ghosts, hushed, setHush, buried, setPal, unpack } from './frame.js';
 setFurn(FURN);
+setHush((L) => {
+  for (const k of L) if (tiles.get(k)) tiles.get(k).visible = !hushed.has(k);
+});
 scene.add(flora);
 
 if (touch) document.body.classList.add('tc');
@@ -182,7 +185,7 @@ const load = () => {
 const save = () => {
   if (!playing) return;
   G.p = inside ? (inside.key == 'home' ? [HOUSE[0], HOUSE[1] + 6] : penFront(inside.key)) : [me.x, me.z];
-  G.py = !inside && me.on ? +me.base.toFixed(2) : null;
+  G.py = !inside && me.on && !(me.F && me.F.own) ? +me.base.toFixed(2) : null; // đứng trong nhà bạn chơi cùng: lần sau mở ra thì đứng dưới đất
   G.vis = vis.join('');
   try {
     localStorage.setItem(KEY, JSON.stringify(G));
@@ -1207,7 +1210,7 @@ function buildMenu() {
     `<h3>Ghép nhà từng mảnh</h3><p class="lead">Đặt móng trước, rồi dựng cột, tường, cửa, cầu thang, sàn tầng, mái. Các mảnh tự hít khớp vào nhau. Chọn vật liệu để bắt đầu:</p><div class="chips ghep">${Object.entries(PMATS)
       .map(([m, o]) => `<button data-g="${m}">${IC[m]}Nhà ${o.n}</button>`)
       .join('')}</div>` +
-    (me.on
+    (me.on && !(me.F && me.F.own)
       ? `<h3>Bày nội thất trong nhà</h3>${
           kho.length
             ? kho.map(([k, n]) => `<div class="row">${IC[k]}<div>${FURN[k].n} <em>×${n}</em></div><button data-f="${k}">Đặt</button></div>`).join('')
@@ -1356,7 +1359,7 @@ function aimSpot() {
     cur = fpOn ? [0, 0] : aim,
     fx = sin(me.ry),
     fz = cos(me.ry),
-    near_ = frames.filter((F) => hypot(me.x - F.d.x, me.z - F.d.z) < F.rad + REACH);
+    near_ = frames.filter((F) => !F.own && hypot(me.x - F.d.x, me.z - F.d.z) < F.rad + REACH);
   if (!slotC || tt - slotC.t > 0.4) slotC = { t: tt, L: near_.flatMap((F) => (k == 'do' ? pieceParts(F) : pieceSlots(F, k, m, ghep[k] || 0))) };
   cam.updateMatrixWorld();
   // không có chuột: ngắm điểm trước mặt, sàn và mái thì ngắm cao hơn
@@ -1408,7 +1411,7 @@ function ctxGhep() {
       n = losing(s.F, s.k).length - 1;
     return { n: 'Dỡ ' + pieceName(q, w) + (n ? ` (${n} mảnh tựa vào nó cũng rơi)` : ''), f: putPiece };
   }
-  if (!s) return { n: { mong: 'Trỏ xuống đất để đặt móng', san: 'Cần tường hoặc cột để đỡ sàn', mai: 'Cần tường hoặc cột để đỡ mái' }[k] || (frames.length ? 'Lại gần nền nhà để ghép' : 'Đặt móng trước đã (phím 1)'), f: SFX.no, alt };
+  if (!s) return { n: { mong: 'Trỏ xuống đất để đặt móng', san: 'Cần tường hoặc cột để đỡ sàn', mai: 'Cần tường hoặc cột để đỡ mái' }[k] || (G.st.length ? 'Lại gần nền nhà để ghép' : 'Đặt móng trước đã (phím 1)'), f: SFX.no, alt };
   return { n: s.ok ? (s.old ? 'Thay bằng ' : 'Đặt ') + pieceName(k, m) : s.why, f: putPiece, alt };
 }
 const giveBack = (L) => {
@@ -1472,10 +1475,12 @@ function showGhep(walk) {
 }
 /** Đứng trên nhà tự ghép: bước lên bậc thấp, đi cầu thang, hụt mép sàn thì rơi. Trả về false nếu đang ở trên đất thường. */
 function standOn(dt) {
+  me.F = null;
   if (inside || me.up || !frames.length) return (me.on = false);
   const g = H(me.x, me.z),
     ft = me.base + me.jy,
     f = me.ride ? null : floorAt(me.x, me.z, ft + STEP),
+    F = f && f.F,
     on = !!f && f.y > g - 0.05 && f.y > WL - 0.66; // bậc thềm chìm dưới nước thì vẫn là bơi
   if (!on && !me.on) return false;
   const top = on ? f.y : WL - g > 0.85 ? WL - 0.62 : g; // rơi xuống nước sâu thì nổi
@@ -1488,6 +1493,7 @@ function standOn(dt) {
     me.base = top;
   } else me.base = lerp(me.base, top, 1 - Math.exp(-dt * 18));
   me.on = on;
+  if (on) me.F = F; // khung nhà đang đứng
   me.fy = on ? 0 : me.base - g;
   me.y = me.base;
   return true;
@@ -1543,8 +1549,10 @@ function ctxItem() {
       sleep: ['Ngủ', () => sleep()],
       ward: ['Mở tủ quần áo', ward],
       cook: ['Nấu ăn', () => cook('fire')],
-      sit: ['Ngồi', () => (me.sit = { chair: 1, x: w[0], z: w[1], ry: q.it.r * (PI / 2) + F.d.a, fx: 0, fz: 0, y: k == 'f_sofa' ? 0.28 : 0.42, by: F.d.y + q.it.n * WH })],
-    }[U_] || [
+      sit: ['Ngồi', () => (me.sit = { chair: 1, x: w[0], z: w[1], ry: q.it.r * (PI / 2) + F.d.a, fx: 0, fz: 0, y: k == 'f_sofa' ? 0.28 : 0.42, by: F.d.y + q.it.n * WH, F, q })],
+    }[U_];
+  if (F.own) return go ? { n: go[0], f: go[1] } : null; // nhà của bạn chơi cùng: dùng nhờ được, không dời, không cất
+  const own = go || [
       'Dời ' + nm,
       () => {
         const r = q.it.r;
@@ -1553,7 +1561,7 @@ function ctxItem() {
         furnish.r = r;
       },
     ];
-  return { n: go[0], f: go[1], alt: { n: 'Cất ' + nm, f: take_ } };
+  return { n: own[0], f: own[1], alt: { n: 'Cất ' + nm, f: take_ } };
 }
 /* ---------- bàn chế tạo ---------- */
 /** Tặng một bàn chế tạo cạnh nhà ở đầu game (và cho bản lưu cũ chưa có). */
@@ -2280,7 +2288,8 @@ const marks = () => [
       const [i, j] = k.split(',');
       return [i * T, j * T, t.t == 'tent' ? '#fff3d9' : '#ff8a3c'];
     }),
-  ...frames.map((F) => [F.d.x, F.d.z, '#d08a4a']), // nhà tự ghép
+  ...G.st.map((d) => [d.x, d.z, '#d08a4a']), // nhà tự ghép
+  ...coop.homes(), // nhà của bạn chơi cùng, màu áo của từng người
   ...coop.pins(), // bạn chơi cùng, màu áo của từng người
 ];
 let miniSpan = 120; // bản đồ nhỏ thấy bao nhiêu mét (lăn chuột để đổi)
@@ -2521,7 +2530,7 @@ function ctx() {
   if (ghep) return ctxGhep();
   if (furnish) {
     const p = itemSpot(feet(), furnish.k, furnish.r);
-    return { n: !p ? 'Đứng lên sàn nhà để đặt' : p.ok ? 'Đặt ' + FURN[furnish.k].n.toLowerCase() : 'Chỗ này không đặt được', f: placeItem, alt: { n: 'Xoay', f: rotF } };
+    return { n: !p ? (me.F && me.F.own ? 'Đây là nhà của bạn bè, không đặt được' : 'Đứng lên sàn nhà để đặt') : p.ok ? 'Đặt ' + FURN[furnish.k].n.toLowerCase() : 'Chỗ này không đặt được', f: placeItem, alt: { n: 'Xoay', f: rotF } };
   }
   if (build) {
     const p = placeSpot();
@@ -2598,7 +2607,7 @@ function ctx() {
   if (G.water < WMAX && it && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
   const k = target,
     t = G.tiles[k];
-  if (!k) return null;
+  if (!k || hushed.has(k)) return null;
   const [x, z] = k.split(',').map((v) => v * T),
     y = H(x, z);
   if (t && t.c && t.g >= 1)
@@ -2959,7 +2968,7 @@ function smashTile(k) {
       m = g && g.children[0];
     if (!m || !m.geometry) return;
     g.updateMatrixWorld(true);
-    c = { id, x: g.position.x, z: g.position.z, r: cracker(m.geometry, m.matrixWorld.clone()), n: 0, need: 3, t: 0, w: 0, heal: () => tiles.get(k) === g && (g.visible = true) };
+    c = { id, x: g.position.x, z: g.position.z, r: cracker(m.geometry, m.matrixWorld.clone()), n: 0, need: 3, t: 0, w: 0, heal: () => tiles.get(k) === g && (g.visible = !hushed.has(k)) };
     scene.add(c.r.root);
     g.visible = false;
     smash.set(id, c);
@@ -3639,7 +3648,7 @@ const bump2 = (x, z, r, hop, pl, by) => {
   for (let a = -1; a < 2; a++)
     for (let b = -1; b < 2; b++) {
       const t = G.tiles[i + a + ',' + (j + b)];
-      if (!t || !SOLIDT.includes(t.t) || (hop && LOW.includes(t.t))) continue;
+      if (!t || hushed.has(i + a + ',' + (j + b)) || !SOLIDT.includes(t.t) || (hop && LOW.includes(t.t))) continue;
       const cx = (i + a) * T,
         cz = (j + b) * T,
         w = t.t == 'b' || t.t == 'occ' ? 0.66 : t.t == 'tent' ? 0.95 : t.t == 'fence' ? 0.45 : t.t == 'gieng' || t.t == 'lo' || t.t == 'nhacho' ? 0.5 : 0.3,
@@ -4718,7 +4727,7 @@ function step(dt) {
   cl.lerp(pv, kk);
   cam.lookAt(cl);
   U.pd.value = playing && fpOn ? -1 : cam.position.distanceTo(hr.root.position); // âm: tắt khoét lá (materials CLEAR)
-  under = stepFrames(dt, { x: me.x, z: me.z, y: me.base }, { fp: fpOn, build: !!ghep || !playing, cam: cp, door: SFX.door });
+  under = stepFrames(dt, { x: me.x, z: me.z, y: me.base }, { fp: fpOn, build: !!ghep || !playing, cam: cp, door: SFX.door, pals: coop.feet() });
   if (!inside) {
     // đèn trong nhà tự ghép
     if (under) roomL.position.set(me.x, me.base + 2.35, me.z);
@@ -4790,13 +4799,27 @@ const loop = (t) => {
   post.render();
 };
 /** Đến cạnh một bạn chơi cùng (nút "Đến chỗ bạn"). Không đi được khi đang ngồi, câu, bế thú, trong nhà. */
-function warpTo(x, z) {
+function warpTo(x, z, y = -99) {
   if (!playing || inside || sleeping || me.sit || me.fish || held || me.act) return false;
   if (build || ghep) endBuild();
   me.ride = me.on = false;
-  const [nx, nz] = bump2(x + 1.2, z + 1.2, 0.34, false, true);
-  me.x = nx;
-  me.z = nz;
+  // bạn đang ở trên sàn nhà tự ghép: tới đứng cạnh, cùng tầng
+  const f = floorAt(x, z, y + 0.3),
+    fy = f && f.y > H(x, z) - 0.05 && y - f.y < 1.5 ? f.y : null;
+  let q = null;
+  if (fy != null)
+    for (let i = 0; i < 9 && !q; i++) {
+      const px = i < 8 ? x + sin((i * PI) / 4) * 0.8 : x,
+        pz = i < 8 ? z + cos((i * PI) / 4) * 0.8 : z,
+        g = floorAt(px, pz, fy + 0.3),
+        w = pushFrames(px, pz, 0.34, fy);
+      if (i == 8 || (g && abs(g.y - fy) < 0.2 && hypot(w[0] - px, w[1] - pz) < 0.02)) q = [px, pz];
+    }
+  [me.x, me.z] = q || bump2(x + 1.2, z + 1.2, 0.34, false, true);
+  if (q) {
+    me.base = fy;
+    me.on = true;
+  }
   me.vx = me.vz = me.jy = me.jv = 0;
   reveal(me.x, me.z);
   camInit = false; // máy quay tới thẳng chỗ mới, không lướt qua nửa bản đồ
@@ -4805,10 +4828,22 @@ function warpTo(x, z) {
 const coop = makeCoop({
   scene,
   cam,
-  st: () => ({ G, me, hero, sel, inside, held, playing }),
+  st: () => ({ G, me, hero, sel, inside, held, playing, cut: under && !fpOn && !ghep ? { F: under.F, y: under.F.d.y + under.top * WH } : null }),
   warp: warpTo,
   toast: (s, n, ic) => toast(s, n, ic),
+  homes: palsMoved,
 });
+/** Nhà của bạn chơi cùng vừa mọc lên, đổi hoặc biến mất ngay chỗ mình đứng, ngồi. */
+function palsMoved() {
+  const s = me.sit;
+  if (s && s.F && s.F.own && !(frames.includes(s.F) && s.F.items.includes(s.q))) standUp();
+  if (inside || me.up || me.ride || !playing) return;
+  const y = buried(me.x, me.z, me.base);
+  if (y != null) {
+    me.base = y;
+    me.on = true;
+  }
+}
 /** Bộ đồ đọc từ bản lưu: thêm trường mới. Bản lưu từ trước khi có nhân vật người (chưa có kiểu tóc): capy mặc định thành người, loài khác giữ nguyên. */
 function fixLook(l) {
   const o = { ...LOOK0, ...l };
@@ -4850,9 +4885,9 @@ function setup(s) {
   }
   cut.clear();
   for (const id in G.cut) cut.add(+id);
+  for (const f of forage) setForage(f, !(f.id in G.fg)), (f.mask = false);
   loadFrames(scene, G.st, () => G.tiles);
   floraDirty();
-  for (const f of forage) setForage(f, !(f.id in G.fg));
   // bạn thú: tên và chỗ ở đã đổi
   for (const p of pets) {
     p.held = 0;
@@ -4996,6 +5031,10 @@ window.baopaddy = window.vuon = {
     return furnish;
   },
   frames,
+  ghosts,
+  hushed,
+  setPal,
+  unpack,
   startGhep,
   aimSpot,
   pieceSlots,
