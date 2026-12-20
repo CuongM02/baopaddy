@@ -43,6 +43,7 @@ import {
   WL,
   HALF,
   EDGE,
+  IN,
   T,
   biomeAt,
   sandAt,
@@ -57,6 +58,8 @@ import {
   FIRE,
   FORD,
   RIVER,
+  BIOMES,
+  pondAt,
 } from './terrain.js';
 import { VIL } from './data.js';
 
@@ -85,7 +88,7 @@ const LV = 'attribute vec2 aK;varying vec2 vK;varying float vP;',
     'float w=sin(uT*1.3+instanceMatrix[3].x+position.y*1.1)*.05+sin(uT*3.1+position.x*4.+instanceMatrix[3].z)*.022;transformed.x+=w*position.y*.4;transformed.z+=w*position.y*.25;transformed.y+=sin(uT*2.3+position.x*5.+position.z*4.)*.012;vK=aK;vP=h2(floor(instanceMatrix[3].xz*.37));',
   MAPLE = 'vec3 m1=vec3(.6,.06,.02),m2=vec3(.9,.25,.03),m3=vec3(.97,.55,.07);';
 /** Lá phong: đỏ cam quanh năm, mùa đông phủ tuyết. */
-const mapleLeaf = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafMat.map, alphaTest: 0.42 }), {
+export const mapleLeaf = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafMat.map, alphaTest: 0.42 }), {
   soft: 1,
   back: 0.5,
   vh: LV,
@@ -94,7 +97,7 @@ const mapleLeaf = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: lea
   color: `${MAPLE}float lum=diffuseColor.r;float k=vK.x;vec3 lc=vP<.33?mix(m1,m2,k*.6):vP<.66?mix(m2,m3,k*.5):mix(m2,m1,k*.5);lc=mix(lc,vec3(.86,.9,.95),uSnow*.7);diffuseColor.rgb=lc*(.35+lum*.95)*(.42+.72*vK.y);${MASKS.CLEAR}`,
 });
 const LODV = { vh: 'attribute float aL;varying float vL;varying vec3 vI;', fh: 'varying float vL;varying vec3 vI;', v: 'vL=aL;vI=instanceMatrix[3].xyz;' };
-const lodSeason = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
+export const lodSeason = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
   ...LODV,
   color:
     'float q=h2(floor(vI.xz*.37));vec3 lc=q<.33?mix(uLA,uLB,.3):q<.66?mix(uLB,uLA,.4):mix(uLC,uLA,.4);diffuseColor.rgb=mix(diffuseColor.rgb,lc*.72,vL);',
@@ -103,10 +106,24 @@ const lodMaple = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
   ...LODV,
   color: `${MAPLE}float q=h2(floor(vI.xz*.37));vec3 lc=q<.33?mix(m1,m2,.3):q<.66?mix(m2,m3,.25):mix(m2,m1,.25);lc=mix(lc,vec3(.85,.9,.95),uSnow*.75);diffuseColor.rgb=mix(diffuseColor.rgb,lc*.72,vL);`,
 });
+// lá xanh quanh năm của đại ngàn
+const EVER = 'vec3 m1=vec3(.035,.15,.03),m2=vec3(.1,.28,.045),m3=vec3(.22,.36,.06);';
+export const everLeaf = inj(new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafMat.map, alphaTest: 0.42 }), {
+  soft: 1,
+  back: 0.5,
+  vh: LV,
+  fh: LF,
+  v: LW,
+  color: `${EVER}float lum=diffuseColor.r;float k=vK.x;vec3 lc=vP<.33?mix(m1,m2,k*.6):vP<.66?mix(m2,m3,k*.5):mix(m2,m1,k*.5);diffuseColor.rgb=lc*(.35+lum*.95)*(.5+.8*vK.y);${MASKS.CLEAR}`,
+});
+export const everLod = inj(new T3.MeshLambertMaterial({ vertexColors: true }), {
+  ...LODV,
+  color: `${EVER}float q=h2(floor(vI.xz*.37));vec3 lc=q<.33?mix(m1,m2,.4):q<.66?mix(m2,m3,.3):mix(m2,m1,.3);diffuseColor.rgb=mix(diffuseColor.rgb,lc*.85,vL);`,
+});
 const mapleLitter = new T3.MeshLambertMaterial({ side: T3.DoubleSide, map: leafTexture(), alphaTest: 0.4, color: '#e2541c' });
 
 /** Đánh dấu các đỉnh màu trắng tinh bằng thuộc tính name = 1 (để shader tô lại). */
-function flag(g, name) {
+export function flag(g, name) {
   const c = g.attributes.color.array,
     a = new Float32Array(c.length / 3);
   for (let i = 0; i < a.length; i++) a[i] = c[i * 3] > 0.98 && c[i * 3 + 1] > 0.98 && c[i * 3 + 2] > 0.98 ? 1 : 0;
@@ -116,7 +133,7 @@ function flag(g, name) {
 
 // ---------- hình cây ----------
 /** Tán lá: rải các tấm hình cành lá quanh những quả cầu, pháp tuyến toả từ tâm nên bóng mềm. */
-function canopy(blobs, n, size) {
+export function canopy(blobs, n, size) {
   const p = [],
     N = [],
     UV = [],
@@ -187,7 +204,7 @@ function canopy(blobs, n, size) {
   g.userData.leafy = true;
   return g;
 }
-const VARS = [
+export const VARS = [
   [
     [0, 3.9, 0, 1.5],
     [1.15, 3.3, 0.3, 1.1],
@@ -222,12 +239,12 @@ const WILLOW = [
   [0.2, 2.6, 1.35, 1.1],
   [-0.1, 2.7, -1.35, 1.1],
 ];
-const BUSH = [
+export const BUSH = [
   [0, 0.35, 0, 0.5],
   [0.4, 0.25, 0.15, 0.36],
   [-0.35, 0.28, -0.1, 0.38],
 ];
-function trunk(bl, c = '#7b4a33', root = '#69402d', th = 0.27) {
+export function trunk(bl, c = '#7b4a33', root = '#69402d', th = 0.27) {
   const L = [
     part(
       limbTube(
@@ -297,12 +314,12 @@ const birchTrunk = () => {
   return bake(L);
 };
 /** Cây ở xa: vài quả cầu đơn giản và thân, tán tô màu bằng shader. */
-function lodTree(bl, tc = '#6b4029') {
+export function lodTree(bl, tc = '#6b4029') {
   const L = [part(cyl(0.16, 0.28, bl[0][1], 6), tc, [0, bl[0][1] / 2, 0])];
   for (const b of bl) L.push(part(new T3.IcosahedronGeometry(b[3] * 1.05, 1), '#ffffff', [b[0], b[1], b[2]]));
   return flag(bake(L), 'aL');
 }
-function pineGeo(snowy) {
+export function pineGeo(snowy) {
   const bough = leafBlade(1, 0.42, 0.28, 4),
     L = [
       part(
@@ -338,7 +355,7 @@ function pineGeo(snowy) {
   }
   return bake(L);
 }
-const lodPine = (snowy) =>
+export const lodPine = (snowy) =>
   bake([
     part(cyl(0.15, 0.25, 2, 5), '#5f3b2c', [0, 1, 0]),
     ...[
@@ -347,7 +364,7 @@ const lodPine = (snowy) =>
       [5.9, 1.05, 2.4],
     ].map(([y, r, h], i) => part(cone(r, h, 7), snowy && i > 0 ? '#dfe7ee' : '#3f5f38', [0, y, 0], undefined, undefined, CLS.leaf)),
   ]);
-function bambooGeo(far) {
+export function bambooGeo(far) {
   const L = [],
     r = rng(far ? 5 : 9),
     bl = leafBlade(0.45, 0.075, 0.25, 3);
@@ -403,7 +420,7 @@ function bambooGeo(far) {
   }
   return bake(L);
 }
-function palmGeo() {
+export function palmGeo() {
   const L = [],
     h = 5.6;
   L.push(
@@ -433,7 +450,7 @@ function palmGeo() {
   for (let i = 0; i < 4; i++) L.push(part(sph(0.15, 10, 8), '#6b4a2b', [1.5 + cos(i * 1.6) * 0.2, h - 0.25, sin(i * 1.6) * 0.2]));
   return bake(L);
 }
-function cactusGeo(k) {
+export function cactusGeo(k) {
   const rib = (r, h) =>
       warp(new T3.CylinderGeometry(r, r * 1.05, h, 18, 6), (p) => {
         const a = atan2(p.z, p.x),
@@ -474,7 +491,7 @@ function cactusGeo(k) {
   }
   return bake(L);
 }
-const deadBush = () => {
+export const deadBush = () => {
   const L = [],
     r = rng(3);
   for (let i = 0; i < 9; i++) {
@@ -499,20 +516,20 @@ const deadBush = () => {
   }
   return bake(L);
 };
-const boulderGeo = (c, top) =>
+export const boulderGeo = (c, top) =>
   bake([
     part(rock(1.1, 3, 3), c, [0, 0.45, 0], [0, 0, 0], [1.3, 0.95, 1.1], CLS.stone),
     part(rock(0.55, 5, 2), c, [1.05, 0.18, 0.45], undefined, undefined, CLS.stone),
     part(rock(0.32, 8, 2), c, [-0.95, 0.1, 0.6], undefined, undefined, CLS.stone),
     ...(top ? [part(rock(1.02, 3, 3), top, [0, 0.62, 0], [0, 0, 0], [1.28, 0.5, 1.08])] : []),
   ]);
-const fernG = () =>
+export const fernG = () =>
   bake(
     Array.from({ length: 9 }, (_, i) =>
       part(leafBlade(0.95, 0.3, 0.55, 5), i % 2 ? '#4f8a3a' : '#5f9e3d', [0, 0.05, 0], [-0.55 - (i % 3) * 0.15, i * 0.698, 0, 'YXZ'], [1, 1, 1], CLS.leaf),
     ),
   );
-function reedG() {
+export function reedG() {
   const L = [],
     reed = leafBlade(1.25, 0.045, 0.5, 6),
     r = rng(12);
@@ -549,7 +566,7 @@ const pad = (s) =>
     const d = hypot(v.x, v.y) / s;
     v.z = d ** 4 * 0.035 * s + sin(atan2(v.y, v.x) * 9) * 0.008 * d;
   });
-function lilyG() {
+export function lilyG() {
   const L = [],
     petal = leafBlade(0.3, 0.17, -0.55, 4),
     r = rng(21);
@@ -566,6 +583,7 @@ function lilyG() {
 }
 
 // ---------- rải cây theo vùng ----------
+const EDGE0 = 333; // cây cỏ của thung lũng rải trong khung này từ bản đồ cũ: giữ nguyên để id không đổi (vùng mới ở wilds.js)
 let nid = 1; // chỉ dùng cho đá kê lội sông
 export const ALL = {};
 // chỗ đứng của dân làng sống quanh vườn nhà (cùng công thức với vilHome trong main.js): để trống cho họ đi lại
@@ -579,7 +597,7 @@ const homeOK = (x, z) =>
   hypot(x - FIRE[0], z - FIRE[1]) > 5 &&
   hypot(x - POND[0], z - POND[1]) > PR + 3 &&
   hypot(x - FORD[0], z - FORD[1]) > 7;
-const land = (x, z, h) => h > WL + 0.25 && pathAt(x, z) < 0.1 && homeOK(x, z) && villageAt(x, z)[0] < 0.05;
+export const land = (x, z, h) => h > WL + 0.25 && pathAt(x, z) < 0.1 && homeOK(x, z) && villageAt(x, z)[0] < 0.05;
 const pick = (a, i) => a[i] ?? 0;
 /*
  * Rải một loại cây theo lưới ô cell mét. id = hạt giống × 100000 + số thứ tự ô, nên đổi địa hình
@@ -589,8 +607,8 @@ function gen(kind, cell, seed, dens) {
   const r = rng(seed),
     L = [];
   let ci = 0;
-  for (let gx = -EDGE; gx < EDGE; gx += cell)
-    for (let gz = -EDGE; gz < EDGE; gz += cell) {
+  for (let gx = -EDGE0; gx < EDGE0; gx += cell)
+    for (let gz = -EDGE0; gz < EDGE0; gz += cell) {
       ci++;
       const x = gx + r() * cell,
         z = gz + r() * cell,
@@ -643,7 +661,7 @@ gen('lily', 3, 116, (b, x, z, h) => (h < WL - 0.25 && h > WL - 1.6 ? (b == B.swa
 export const fordAt = (x, z) => ALL.ford.some((p) => hypot(p.x - x, p.z - z) < 0.75);
 
 // cỡ và lực cản theo loài
-const SIZE = {
+export const SIZE = {
   broad: [0.95, 1.5],
   maple: [0.95, 1.45],
   birch: [0.85, 1.25],
@@ -673,11 +691,11 @@ for (const p of ALL.broad) if (hypot(p.x, p.z) < 30) p.sc *= 0.92;
 // ---------- vật cản ----------
 const SG = new Map(),
   sk = (i, j) => i * 4096 + j;
-const SOLID = { broad: 0.5, maple: 0.5, birch: 0.35, pine: 0.45, spine: 0.45, willow: 0.6, bamboo: 0.6, palm: 0.35, cactus: 0.45, rock: 1.25 };
-const KIND = { broad: 'tree', maple: 'tree', birch: 'tree', pine: 'tree', spine: 'tree', willow: 'tree', palm: 'tree', bamboo: 'bamboo', cactus: 'cactus', rock: 'rock' };
-function solid(p, k) {
+export const SOLID = { broad: 0.5, maple: 0.5, birch: 0.35, pine: 0.45, spine: 0.45, willow: 0.6, bamboo: 0.6, palm: 0.35, cactus: 0.45, rock: 1.25 };
+export const KIND = { broad: 'tree', maple: 'tree', birch: 'tree', pine: 'tree', spine: 'tree', willow: 'tree', palm: 'tree', bamboo: 'bamboo', cactus: 'cactus', rock: 'rock' };
+export function solid(p, k) {
   const key = sk(floor(p.x / 8), floor(p.z / 8)),
-    r = SOLID[k] * (k == 'rock' ? p.sc : 1);
+    r = p.rad ?? SOLID[k] * (k == 'rock' ? p.sc : 1);
   (SG.get(key) || SG.set(key, []).get(key)).push([p.x, p.z, r, p.id, KIND[k], k]);
 }
 for (const k in SOLID) for (const p of ALL[k]) solid(p, k);
@@ -1173,11 +1191,11 @@ function setAt(L, i, p) {
   L.ids[i] = p.id;
 }
 /** tiers: [{ r: bán kính, parts: [[geo, mat, đổ bóng?]] }] xếp từ gần ra xa. */
-function layer(list, tiers, o = {}) {
+export function layer(list, tiers, o = {}) {
   const n = list.length;
   if (!n) return;
-  const cap = n + (o.stump ? SPARE + PALS : 0), // loài trồng được thì chừa chỗ cho cây người chơi trồng
-    Ly = { M: new Float32Array(cap * 16), pos: new Float32Array(cap * 2), ids: new Int32Array(cap), n, list: o.stump ? [...list] : list, kind: list[0].k, cuttable: !!o.cuttable };
+  const cap = n + (o.stump && !o.more ? SPARE + PALS : 0), // loài trồng được thì chừa chỗ cho cây người chơi trồng
+    Ly = { M: new Float32Array(cap * 16), pos: new Float32Array(cap * 2), ids: new Int32Array(cap), n, list: o.stump ? [...list] : list, kind: list[0].k, cuttable: !!o.cuttable, o };
   list.forEach((p, i) => setAt(Ly, i, p));
   const T = tiers.map((t) => ({
     r2: near2(t.r),
@@ -1219,10 +1237,22 @@ function layer(list, tiers, o = {}) {
   LAYERS.push(Ly);
   if (o.cuttable) list.forEach((p, i) => IDX.set(p.id, [Ly, i]));
 }
-const LQ = touch ? 0.6 : 1,
+/** Thêm một loạt cây cùng loài với lớp đã có (dùng lại hình), cho vùng đất mới ở wilds.js. swap: Map đổi vật liệu. */
+export function moreOf(kind, list, swap) {
+  const Ls = LAYERS.filter((L) => L.kind == kind && !L.o.more);
+  Ls.forEach((L, q) =>
+    layer(
+      list.filter((_, i) => i % Ls.length == q),
+      L.T.map((t) => ({ r: sqrt(t.r2), parts: t.meshes.map((m) => [m.geometry, swap?.get(m.material) || m.material, m.castShadow]) })),
+      { ...L.o, more: 1 },
+    ),
+  );
+}
+export const LQ = touch ? 0.6 : 1,
   RS = 30, // bán kính đổ bóng
   RN = touch ? 42 : 55, // bán kính vẽ chi tiết
-  RF = touch ? 170 : 240, // bán kính vẽ bản đơn giản
+  RF = touch ? 170 : 240; // bán kính vẽ bản đơn giản
+const
   RN2 = RN * RN;
 {
   // cây lá rộng: 3 dáng
@@ -1366,7 +1396,7 @@ const LQ = touch ? 0.6 : 1,
 // ---------- cây người chơi tự trồng: nối vào cuối lớp của loài đó ----------
 /** Trồng một cây loài k tại (x, z); id phải từ PID trở lên, s (0 tới 1) là dáng to nhỏ. Trả về null nếu hết chỗ. */
 export function addTree({ id, k, x, z, s, ry }) {
-  const Ls = LAYERS.filter((L) => L.S && L.kind == k),
+  const Ls = LAYERS.filter((L) => L.S && L.kind == k && !L.o.more),
     L = Ls[id % Ls.length];
   if (!L || IDX.has(id) || L.n >= L.ids.length) return null;
   const p = { x, z, y: H(x, z), ry, s, id, k, sc: lerp(...SIZE[k], s) };
@@ -1424,24 +1454,28 @@ export const litter = [];
     },
     g = new T3.PlaneGeometry(0.2, 0.2).rotateX(-PI / 2),
     n0 = LAYERS.length;
-  layer(pts([...ALL.broad, ...ALL.birch, ...ALL.willow], touch ? 6 : 12), [{ r: 40, parts: [[g, litterMat]] }]);
-  layer(pts([...ALL.maple, ...ALL.mbush], touch ? 10 : 20), [{ r: 45, parts: [[g, mapleLitter]] }]);
+  layer(pts([...ALL.broad, ...ALL.birch, ...ALL.willow], touch ? 6 : 12), [{ r: 40, parts: [[g, litterMat]] }], { own: 1 });
+  layer(pts([...ALL.maple, ...ALL.mbush], touch ? 10 : 20), [{ r: 45, parts: [[g, mapleLitter]] }], { own: 1 });
   for (let i = n0; i < LAYERS.length; i++) litter.push(...LAYERS[i].T[0].meshes);
 }
 
 // ---------- cỏ và hoa: rải theo lưới quanh capy, vị trí gắn với thế giới nên không trôi ----------
-const GN = 2 * HALF + 1,
-  GD = new Float32Array(GN * GN),
-  GT = new Uint8Array(GN * GN),
-  FD = new Float32Array(GN * GN);
-{
-  const GDEN = [1, 1, 0.85, 0.45, 0.3, 0.6, 0.9, 0.75, 0.9, 0.07],
-    FDEN = [0.04, 0.32, 0.03, 0.012, 0.03, 0.03, 0.06, 0.04, 0.04, 0.012];
-  for (let j = 0; j < GN; j++)
-    for (let i = 0; i < GN; i++) {
-      const x = i - HALF,
-        z = j - HALF,
-        k = j * GN + i,
+// mật độ cỏ, hoa và kiểu cỏ từng mét: tính dần theo mảnh 32 m khi người chơi tới gần
+const GB = 32,
+  GDEN = [1, 1, 0.85, 0.45, 0.3, 0.6, 0.9, 0.75, 0.9, 0.07, 0.015, 0.02, 0.95, 0.03, 0.7, 0.85, 0.06, 0, 0],
+  FDEN = [0.04, 0.32, 0.03, 0.012, 0.03, 0.03, 0.06, 0.04, 0.04, 0.012, 0.003, 0.002, 0.05, 0.006, 0.07, 0.07, 0.02, 0, 0],
+  RICE = BIOMES.length, // kiểu cỏ riêng của mặt ruộng bậc thang
+  gBlocks = new Map();
+function gBlock(bi, bj) {
+  const key = bi * 4096 + bj;
+  let q = gBlocks.get(key);
+  if (q) return q;
+  q = { d: new Float32Array(GB * GB), f: new Float32Array(GB * GB), t: new Uint8Array(GB * GB) };
+  for (let j = 0; j < GB; j++)
+    for (let i = 0; i < GB; i++) {
+      const x = bi * GB + i,
+        z = bj * GB + j,
+        k = j * GB + i,
         b = biomeAt(x, z),
         h = H(x, z),
         sl = slopeAt(x, z),
@@ -1453,12 +1487,33 @@ const GN = 2 * HALF + 1,
       if (h < WL + 0.12) d = f = 0;
       if (hypot(x - POND[0], z - POND[1]) < PR + 0.75 || (abs(x - HOUSE[0]) < 3.4 && abs(z - HOUSE[1] - 0.5) < 3)) d = f = 0;
       if (hypot(x, z) < 8) f = 0;
+      if (b > 9 && d && h < (pondAt(x, z) ?? -99) + 0.1) d = f = 0;
       d *= (1 - sm(0.2, 0.5, pa)) * (1 - 0.8 * sm(0.9, 1.4, sl)) * (1 - sd);
       f *= (1 - sm(0.1, 0.3, pa)) * (1 - sm(0.6, 1, sl)) * (1 - sd);
-      GD[k] = d;
-      FD[k] = f;
-      GT[k] = b == B.rice && sl < 0.12 ? 10 : b;
+      if (b > 9) d *= 1 - sm(1, 1.5, sl);
+      q.d[k] = d;
+      q.f[k] = f;
+      q.t[k] = b == B.rice && sl < 0.12 ? RICE : b;
     }
+  if (gBlocks.size > 400) gBlocks.clear();
+  gBlocks.set(key, q);
+  return q;
+}
+let gb,
+  gi0 = 1e9,
+  gj0 = 1e9;
+/** Mảnh mật độ chứa (x, z); trả về chỉ số trong mảnh, mảnh nằm ở gb. */
+function gAt(x, z) {
+  const i = floor(x + 0.5),
+    j = floor(z + 0.5),
+    bi = floor(i / GB),
+    bj = floor(j / GB);
+  if (bi != gi0 || bj != gj0) {
+    gb = gBlock(bi, bj);
+    gi0 = bi;
+    gj0 = bj;
+  }
+  return (j - bj * GB) * GB + i - bi * GB;
 }
 const hsh = (i, j, s) => {
   let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1274126177);
@@ -1518,9 +1573,18 @@ const GTINT = [
   ['#5d6b2a', 0.6],
   [0, 0],
   ['#c9b06a', 0.9],
+  ['#a9b8b0', 0.7],
+  ['#6a5a3a', 0.9],
+  ['#4d8a30', 0.9],
+  ['#c98a4a', 0.9],
+  ['#8fbf4a', 0.35],
+  ['#7aa35a', 0.3],
+  ['#b9b56a', 0.8],
+  [0, 0],
+  [0, 0],
   [0, 2],
 ].map(([c, a]) => (c ? [...new T3.Color(c).toArray(), a] : [0, 0, 0, a]));
-const GSC = [1, 1, 1.1, 1, 0.8, 1.1, 1, 1.5, 1, 0.8, 1.35];
+const GSC = [1, 1, 1.1, 1, 0.8, 1.1, 1, 1.5, 1, 0.8, 0.7, 0.8, 1.6, 0.8, 0.9, 1.1, 0.9, 1, 1, 1.35];
 {
   const p = [],
     N = [],
@@ -1605,9 +1669,9 @@ function rebuildGrass(px, pz) {
         dx = x - px,
         dz = z - pz;
       if (dx * dx + dz * dz > R0 * R0) continue;
-      const gi = floor(clamp(z + HALF + 0.5, 0, GN - 1)) * GN + floor(clamp(x + HALF + 0.5, 0, GN - 1));
-      if (hsh(i, j, 3) >= GD[gi] * q || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.3) || inPit(x, z)) continue;
-      const ty = GT[gi],
+      const gi = gAt(x, z);
+      if (hsh(i, j, 3) >= gb.d[gi] * q || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.3) || inPit(x, z)) continue;
+      const ty = gb.t[gi],
         s = (0.75 + hsh(i, j, 4) * 0.55) * GSC[ty],
         sy = s * (0.8 + hsh(i, j, 5) * 0.5),
         r = hsh(i, j, 6) * 6.28,
@@ -1650,6 +1714,16 @@ const FPAL = [
   ['#b58ae0', '#f6f0e0'],
   ['#f3c23a', '#f6f0e0'],
   ['#f06a9a', '#f3c23a'],
+  ['#dff0ff', '#b9d4f0'],
+  ['#ff8a4a', '#f3c23a'],
+  ['#e5486a', '#f3a23a', '#b58ae0', '#f6f0e0'],
+  ['#f3a23a', '#f06a9a'],
+  ['#f6f0e0', '#f3c23a', '#f3b4c8'],
+  ['#f6f0e0', '#9a72cf', '#f3c23a'],
+  ['#c98ae0', '#f6f0e0'],
+  ['#ffffff'],
+  ['#ffffff'],
+  ['#f3c23a', '#f6f0e0'],
 ].map((a) => a.map((c) => new T3.Color(c).toArray()));
 {
   const pt = leafBlade(0.1, 0.06, 0.03, 4),
@@ -1710,9 +1784,9 @@ function rebuildFlowers(px, pz) {
         dx = x - px,
         dz = z - pz;
       if (dx * dx + dz * dz > R0 * R0) continue;
-      const gi = floor(clamp(z + HALF + 0.5, 0, GN - 1)) * GN + floor(clamp(x + HALF + 0.5, 0, GN - 1));
-      if (hsh(i, j, 13) >= FD[gi] * min(1, grassQ + 0.3) || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.8) || inPit(x, z)) continue;
-      const pal = FPAL[GT[gi] % 10],
+      const gi = gAt(x, z);
+      if (hsh(i, j, 13) >= gb.f[gi] * min(1, grassQ + 0.3) || tileBlock.has(tkey(x, z)) || inHole(x, z, 0.8) || inPit(x, z)) continue;
+      const pal = FPAL[gb.t[gi]],
         s = 0.8 + hsh(i, j, 14) * 0.6,
         r = hsh(i, j, 15) * 6.28;
       M4.compose(V(x, H(x, z) - 0.01, z), Q.setFromEuler(E.set(0, r, 0)), V(s, s * (0.8 + hsh(i, j, 16) * 0.5), s));
@@ -1926,10 +2000,20 @@ export function setForage(f, on) {
   f.im.setMatrixAt(f.i, on ? f.m : ZERO);
   f.im.instanceMatrix.needsUpdate = true;
 }
+const FQ = new Map();
+let fqn = 0;
 export function nearForage(x, z, r) {
+  for (; fqn < forage.length; fqn++) {
+    const f = forage[fqn],
+      k = sk(floor(f.x / 16) + 512, floor(f.z / 16) + 512);
+    (FQ.get(k) || FQ.set(k, []).get(k)).push(f);
+  }
   let best = null,
     bd = r;
-  for (const f of forage) {
+  const L = [],
+    q = Math.ceil(r / 16);
+  for (let a = -q; a <= q; a++) for (let b = -q; b <= q; b++) L.push(...(FQ.get(sk(floor(x / 16) + a + 512, floor(z / 16) + b + 512)) || []));
+  for (const f of L) {
     if (!f.on) continue;
     const d = hypot(f.x - x, f.z - z);
     if (d < bd) {
@@ -1969,7 +2053,23 @@ let lx = 1e9,
   dirty = true;
 export const floraDirty = () => (dirty = true);
 const YM = new Float32Array(16);
+/** Chỉ gửi lên card đồ họa phần ma trận vừa ghi (n bản đầu). */
+function push(m, n) {
+  if (!n) return;
+  const a = m.instanceMatrix;
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, n * 16);
+  a.needsUpdate = true;
+}
+/** Nhìn từ trên cao (cưỡi chim): cây xa vẽ tới chừng 400 m, bù lại bớt cây chi tiết. k từ 0 (dưới đất) tới 1. */
+let reach = 0;
+export function setReach(k) {
+  if (abs(k - reach) < 0.12 && (k > 0.02 || !reach)) return;
+  reach = k < 0.02 ? 0 : k;
+  dirty = true;
+}
 export function updateFlora(px, pz, t) {
+  const rk = [1 - reach * 0.75, 1 + reach * 1.8];
   const mv = hypot(px - lx, pz - lz);
   if (mv > 5 || dirty) {
     dirty = false;
@@ -2001,7 +2101,7 @@ export function updateFlora(px, pz, t) {
           }
         } else if (floorAt && d2 < 1e4 && floorAt(L.pos[i * 2], L.pos[i * 2 + 1], 0.25)) continue;
         for (let k = 0; k < L.T.length; k++)
-          if (d2 < L.T[k].r2) {
+          if (d2 < L.T[k].r2 * (L.T.length < 2 ? 1 : rk[k ? 1 : 0])) {
             src ||= L.M.subarray(i * 16, i * 16 + 16);
             for (const m of L.T[k].meshes) m.instanceMatrix.array.set(src, c[k] * 16);
             c[k]++;
@@ -2011,13 +2111,15 @@ export function updateFlora(px, pz, t) {
       L.T.forEach((tt, k) =>
         tt.meshes.forEach((m) => {
           m.count = c[k];
-          m.instanceMatrix.needsUpdate = true;
+          if (!L.o.own) m.visible = c[k] > 0;
+          push(m, c[k]);
         }),
       );
       if (L.S)
         for (const m of L.S) {
           m.count = ns;
-          m.instanceMatrix.needsUpdate = true;
+          m.visible = ns > 0;
+          push(m, ns);
         }
     }
     rebuildFlowers(px, pz);
@@ -2043,9 +2145,10 @@ export function updateFlora(px, pz, t) {
 export function spots(b, n, seed) {
   const r = rng(seed),
     L = [];
-  for (let k = 0; k < 6000 && L.length < n; k++) {
-    const x = (r() * 2 - 1) * (EDGE - 10),
-      z = (r() * 2 - 1) * (EDGE - 10),
+  for (let k = 0; k < (b > 9 ? 20000 : 6000) && L.length < n; k++) {
+    const E0 = (b > 9 ? EDGE : EDGE0) - 10,
+      x = (r() * 2 - 1) * E0,
+      z = (r() * 2 - 1) * E0,
       h = H(x, z);
     if (biomeAt(x, z) == b && h > WL + 0.3 && slopeAt(x, z) < 0.7 && homeOK(x, z)) L.push([x, z]);
   }

@@ -209,6 +209,7 @@ export const ITEMS = [
   ['bi'],
   ['bao'],
   ['den'],
+  ['vk', 'Vũ khí'], // ô phím 0: món vũ khí đang dùng (icon đặt trong wardata.js)
 ].map(([k, n, p]) => ({ k, n: n || CROPS[k].n, p: p || (CROPS[k] && CROPS[k].buy), ic: CROPS[k] ? seedIc(k) : IC[k] }));
 export const SEA = ['xuân', 'hạ', 'thu', 'đông'];
 export const QUEST = [
@@ -239,7 +240,7 @@ export const QUEST = [
   ['animal', 1, 'Nuôi một con gà trong chuồng (mua ở sạp)'],
   ['crow', 1, 'Đuổi quạ khỏi ruộng (hoặc để thú cưng trông vườn)'],
   ['kinds', 5, 'Tìm đủ 5 loại quà thiên nhiên khác nhau'],
-  ['seen', 9, 'Đặt chân tới cả 9 vùng đất'],
+  ['seen', 9, 'Đặt chân tới 9 vùng đất khác nhau'],
   ['enter', 1, 'Vào trong nhà: đi lên bậc thang rồi bước qua cửa'],
   ['furn', 1, 'Bày một món nội thất trong nhà (phím B khi ở trong nhà)'],
   ['mong', 4, 'Tự ghép nhà: đặt 4 ô móng (phím B, chọn Ghép nhà)'],
@@ -249,7 +250,36 @@ export const QUEST = [
   ['favor', 2, 'Làm xong 2 việc dân làng nhờ (ai cần giúp thì có dấu ! trên đầu)'],
   ['cho', 1, 'Đi chợ phiên ở sân đình Làng Lúa (ba ngày họp một lần)'],
   ['cave', 1, 'Tìm vào hang pha lê ở sườn Núi Tuyết'],
+  ['ore', 6, 'Đập 6 tảng quặng: than đen, đồng đốm cam ở Rừng Phong, Rừng Thông'],
+  ['smelt', 3, 'Xây lò luyện rồi nấu 3 thỏi kim loại'],
+  ['tool', 1, 'Nâng một dụng cụ lên bậc đồng ở bàn chế tạo'],
+  ['dong', 1, 'Đóng một chiếc thuyền ở bàn chế tạo'],
+  ['boat', 1, 'Ra cầu tàu bờ biển phía đông, thả thuyền rồi chèo ra khơi'],
+  ['dive', 1, 'Đang bơi ngoài biển thì lặn xuống xem san hô'],
+  ['ngoc', 1, 'Lấy một viên ngọc trai trong con trai khổng lồ dưới đáy biển'],
+  ['ruong', 3, 'Mở 3 rương báu ngoài trời hoặc dưới đáy biển'],
+  ['lac', 1, 'Đánh trống đồng trên Đảo Hải Âu giữa biển, tặng lam ngọc cho Chim Lạc'],
+  ['tl', 3, 'Kết bạn với Thuồng Luồng ở Vực Thẳm: tặng ngọc trai trong 3 ngày'],
+  ['seen', 18, 'Đặt chân tới đủ 18 vùng đất và biển'],
+  ['ha', 4, 'Hạ 4 con quái (phím 0 cầm vũ khí, E đánh, Q né, H ăn hồi máu)'],
+  ['vukhi', 1, 'Làm thêm một món vũ khí, hoặc nâng kiếm lên bậc đồng (bàn chế tạo)'],
+  ['giap', 2, 'Làm 2 món áo giáp ở bàn chế tạo (da thú rơi từ heo rừng, sói)'],
+  ['rbm', 1, 'Tìm một rương bí mật: mỗi ngày hiện ở chỗ khác, hỏi dân làng xem ở đâu'],
+  ['trai', 1, 'Đánh tan trại Tộc Chuột Đồng ở phía tây bắc Đồng Hoa'],
+  ['trum', 1, 'Dâng lễ ở một đàn tế để gọi trùm, rồi hạ nó'],
 ];
+/** Bạn dưới biển trong sổ tay: tên, sống ở đâu (khóa là k trong sealife.js, bản lưu ghi ở G.ban, G.tl). */
+export const SEAN = {
+  rua: ['Rùa biển', 'Biển Nông, quanh rạn san hô'],
+  duoi: ['Cá đuối', 'Biển Nông, chỗ nước sâu hơn'],
+  heo: ['Cá heo', 'Hay bơi đua với thuyền buồm'],
+  cau: ['Hải cẩu', 'Phơi nắng trên bãi đá'],
+  bach: ['Bạch tuộc khổng lồ', 'Cạnh con tàu đắm, thích ăn cá'],
+  voi: ['Cá voi', 'Biển Khơi'],
+  den: ['Cá đèn', 'Đáy Vực Thẳm tối om'],
+  curua: ['Cụ Rùa', 'Trên thành cổ dưới đáy Hố Xanh'],
+  tl: ['Thuồng Luồng', 'Vực Thẳm. Nhút nhát, thích ngọc trai'],
+};
 // Quà thiên nhiên: tên, giá bán, vùng mọc (chỉ số trong BIOMES của terrain.js)
 export const FORAGE = {
   dau: { n: 'Dâu rừng', sell: 14, b: 1 },
@@ -278,6 +308,29 @@ export const FARM = {
   namsang: { n: 'Nấm sáng', sell: 45 }, // hái trong hang pha lê
 };
 // Nguyên liệu thô lấy trong tự nhiên (lưu trong G.res). tool: dụng cụ cần để lấy.
+/**
+ * Quặng và đá quý, lấy bằng cuốc chim. c: [màu thân, màu sáng]; lv: cuốc chim phải từ bậc này (TIERS) mới đập được;
+ * gem: dạng tinh thể; sell: giá bán ở sạp; from: gặp ở đâu.
+ */
+export const ORES = {
+  than: { n: 'Than đá', c: ['#26272d', '#44474f'], lv: 0, sell: 3, from: 'Tảng than đen ở Đồng Hoa, Rừng Phong, Núi Lửa, Mỏ Đồng Cũ' },
+  dong: { n: 'Quặng đồng', c: ['#c8693a', '#efa266'], lv: 0, sell: 5, from: 'Tảng đá đốm cam ở Rừng Phong, Rừng Thông, Mỏ Đồng Cũ' },
+  quang: { n: 'Quặng sắt', c: ['#9a5a48', '#d3a08a'], lv: 1, sell: 8, from: 'Núi Tuyết, Đồi Cát, Mỏ Đồng Cũ, Hang Pha Lê' },
+  bac: { n: 'Quặng bạc', c: ['#cdd7e2', '#f5f9fc'], lv: 2, sell: 16, from: 'Núi Tuyết, Đồng Băng, Hang Băng' },
+  kvang: { n: 'Quặng vàng', c: ['#e09a12', '#f7bf30'], lv: 3, sell: 30, from: 'Sa Mạc Đỏ, Mỏ Vàng Hẻm Đỏ' },
+  lam: { n: 'Lam ngọc', c: ['#2f6fd8', '#86b8ff'], lv: 3, gem: 1, sell: 60, from: 'Đồng Băng, Hang Băng, bãi biển' },
+  hong: { n: 'Hồng ngọc', c: ['#c81e3c', '#ff7088'], lv: 3, gem: 1, sell: 60, from: 'Núi Lửa, Động Dung Nham, Sa Mạc Đỏ' },
+  luc: { n: 'Lục bảo', c: ['#1f9a5a', '#74e4a6'], lv: 3, gem: 1, sell: 60, from: 'Đại Ngàn, Núi Đá Vôi, Động Thạch Nhũ' },
+  hac: { n: 'Hắc diện thạch', c: ['#211d2c', '#56506e'], lv: 2, gem: 1, sell: 24, from: 'Núi Lửa, Động Dung Nham' },
+  kim: { n: 'Kim cương', c: ['#c4eefa', '#ffffff'], lv: 4, gem: 1, sell: 150, from: 'Động Dung Nham, hiếm khi ở sườn Núi Lửa' },
+};
+/** Thỏi kim loại đúc ở lò luyện: c như ORES. */
+export const INGOTS = {
+  tdong: { n: 'Thỏi đồng', c: ['#c8693a', '#f4ab74'] },
+  tsat: { n: 'Thỏi sắt', c: ['#8b96a1', '#cfd8df'] },
+  tbac: { n: 'Thỏi bạc', c: ['#b9c6d3', '#f6fafd'] },
+  tvang: { n: 'Thỏi vàng', c: ['#e09a12', '#ffd65a'] },
+};
 export const MATS = {
   go: { n: 'Gỗ', from: 'Chặt cây bằng rìu' },
   tre: { n: 'Tre', from: 'Chặt khóm tre ở Rừng Tre' },
@@ -286,10 +339,32 @@ export const MATS = {
   set: { n: 'Đất sét', from: 'Mép nước ở Đầm Lầy và Hồ Gương (dùng cuốc)', tool: 'hoe' },
   cat: { n: 'Cát', from: 'Đồi Cát và bãi cát ven hồ' },
   nhua: { n: 'Nhựa thông', from: 'Gốc thông ở Rừng Thông, Núi Tuyết' },
-  quang: { n: 'Quặng sắt', from: 'Mỏ quặng ở Núi Tuyết, Đồi Cát (dùng cuốc chim)', tool: 'pick' },
+  quang: { n: 'Quặng sắt', from: 'Mỏ quặng ở Núi Tuyết, Đồi Cát, Hang Pha Lê (dùng cuốc chim)', tool: 'pick' },
   hoa: { n: 'Hoa dại', from: 'Khóm hoa ở Đồng Hoa và quanh vườn' },
   pha: { n: 'Pha lê', from: 'Hang pha lê ở sườn Núi Tuyết (dùng cuốc chim)' },
+  ngoc: { n: 'Ngọc trai', from: 'Trong con trai khổng lồ dưới đáy biển' },
+  sanho: { n: 'Cành san hô', from: 'Nhánh san hô gãy dưới rạn biển' },
+  rong: { n: 'Rong biển', from: 'Đám tảo bẹ dưới biển' },
+  vaytl: { n: 'Vảy Thuồng Luồng', from: 'Thuồng Luồng ở Vực Thẳm tặng khi đã quen' },
 };
+for (const k in ORES) MATS[k] ||= { n: ORES[k].n, from: ORES[k].from + ' (dùng cuốc chim)' };
+for (const k in INGOTS) MATS[k] = { n: INGOTS[k].n, from: 'Nấu quặng với than ở lò luyện' };
+/**
+ * Sáu bậc dụng cụ. hit: số nhát còn lại so với bậc gỗ, spd: thời gian mỗi nhát, more: cơ hội được thêm đồ,
+ * area: số ô cuốc/tưới một lần, wat: sức chứa bình tưới, fish: thời gian chờ cá. c: [màu lưỡi, màu cạnh sáng, màu khâu].
+ */
+export const TIERS = [
+  { n: 'gỗ', c: ['#a9764a', '#dcb684', '#7a5636'], hit: 1, spd: 1, more: 0, area: 1, wat: 20, fish: 1 },
+  { n: 'đồng', c: ['#c8693a', '#f4ab74', '#7a3f24'], hit: 0.8, spd: 0.92, more: 0.15, area: 2, wat: 26, fish: 0.88 },
+  { n: 'sắt', c: ['#8b96a1', '#dfe7ec', '#4d565e'], hit: 0.65, spd: 0.85, more: 0.3, area: 3, wat: 34, fish: 0.75 },
+  { n: 'bạc', c: ['#b9c6d3', '#ffffff', '#5f7fa8'], hit: 0.5, spd: 0.78, more: 0.5, area: 4, wat: 44, fish: 0.62 },
+  { n: 'vàng', c: ['#eaa91c', '#fff0a0', '#a3452a'], hit: 0.38, spd: 0.7, more: 0.75, area: 6, wat: 56, fish: 0.5 },
+  { n: 'kim cương', c: ['#58d4ea', '#eafdff', '#f0c24a'], hit: 0.25, spd: 0.6, more: 1, area: 9, wat: 80, fish: 0.35 },
+];
+/** Nguyên liệu nâng dụng cụ lên bậc t. */
+export const UPNEED = [null, { go: 3, tdong: 3 }, { go: 4, tsat: 3 }, { go: 5, tbac: 3 }, { go: 6, tvang: 3 }, { tvang: 2, kim: 2 }];
+/** Giá bán nguyên liệu quý ở sạp. */
+export const MSELL = { ...Object.fromEntries(Object.entries(ORES).map(([k, o]) => [k, o.sell])), tdong: 18, tsat: 26, tbac: 46, tvang: 80, pha: 20, ngoc: 45, sanho: 12 };
 /*
  * Công thức. st: nơi làm (craft = bàn chế tạo phím C, fire = lửa trại, oven = lò nướng).
  * need: nguyên liệu (khóa trong MATS lấy từ G.res, còn lại lấy từ gùi G.prod; 'ca' là cá bất kỳ).
@@ -315,6 +390,16 @@ export const RECIPES = {
   banhthong: { st: 'oven', need: { bot: 1, thong: 2 }, kind: 'dish', learn: 'lua' },
   baonuong: { st: 'oven', need: { bao: 1, trung: 1 }, kind: 'dish', learn: 120 },
   banhsen: { st: 'oven', need: { bot: 1, sen: 1, sua: 1 }, kind: 'dish', learn: 160 },
+  // lò luyện: quặng + than thành thỏi
+  tdong: { st: 'smelt', need: { dong: 2, than: 1 }, kind: 'mat', learn: 'base' },
+  tsat: { st: 'smelt', need: { quang: 2, than: 1 }, kind: 'mat', learn: 'base' },
+  tbac: { st: 'smelt', need: { bac: 2, than: 1 }, kind: 'mat', learn: 'base' },
+  tvang: { st: 'smelt', need: { kvang: 2, than: 1 }, kind: 'mat', learn: 'base' },
+  // bàn chế tạo: đồ đi biển (làm một lần, dùng mãi)
+  thung: { st: 'craft', need: { tre: 10, nhua: 2, soi: 6 }, kind: 'gear', learn: 'base' },
+  buom: { st: 'craft', need: { go: 24, soi: 14, nhua: 4, tsat: 3 }, kind: 'gear', learn: 'base' },
+  mulan: { st: 'craft', need: { tdong: 3, pha: 1, soi: 4 }, kind: 'gear', learn: 'base' },
+  bua: { st: 'craft', need: { vaytl: 4, ngoc: 2, tvang: 1 }, kind: 'gear', learn: 'base' },
   // bàn chế tạo: quần áo
   rom: { st: 'craft', need: { soi: 4 }, kind: 'wear', learn: 'base' },
   khan: { st: 'craft', need: { soi: 2, hoa: 1 }, kind: 'wear', learn: 'base' },
@@ -371,6 +456,13 @@ export const SAPS = {
     ic: sapIc('<path d="M13 33Q12 15 20 5q8 10 7 28z" fill="#b99a5a"/><path d="M14 27q6-1 10-9M13.5 33q8-2 12.5-12" stroke="#7a5a2a" stroke-width="1.6" fill="none"/><path d="M20 5q-3 4-4 8 5-1 4-8z" fill="#7fae3f"/>'),
   },
 };
+/** Đồ đi biển: n tên, info công dụng. */
+export const GEAR = {
+  thung: { n: 'Thuyền thúng', info: 'Thuyền tròn đan tre, chèo chậm, đi được cả hồ lẫn biển' },
+  buom: { n: 'Thuyền buồm', info: 'Nhanh gấp ba, ra khơi xa, chở được thú cưng' },
+  mulan: { n: 'Mũ lặn đồng', info: 'Lặn lâu gấp bốn lần, có đèn soi đáy biển' },
+  bua: { n: 'Bùa vảy nước', info: 'Thở được dưới nước, bơi lặn nhanh hơn. Vảy do Thuồng Luồng tặng' },
+};
 export const RNAME = { moi: 'Mồi câu', phan: 'Phân bón' };
 /*
  * Công trình đặt bằng chế độ xây (phím X). w, d: số ô. need: nguyên liệu.
@@ -390,6 +482,7 @@ export const BUILD = {
   lo: { n: 'Lò nướng đất', w: 1, d: 1, need: { da: 8, set: 6, cat: 3 }, learn: 'base', solid: 1, info: 'Nướng bánh' },
   chuong: { n: 'Chuồng gà', w: 2, d: 2, need: { go: 10, tre: 6, soi: 6 }, learn: 'base', cap: 4, kind: 'ga' },
   trai: { n: 'Chuồng bò cừu', w: 3, d: 2, need: { go: 22, da: 10, quang: 2 }, learn: 'truc', cap: 4, kind: 'lon' },
+  loluyen: { n: 'Lò luyện', w: 1, d: 1, need: { da: 14, set: 8, than: 4 }, learn: 'base', solid: 1, info: 'Nấu quặng với than thành thỏi để nâng dụng cụ' },
   ban: { n: 'Bàn chế tạo', w: 1, d: 1, need: { go: 6, da: 2 }, learn: 'base', solid: 1, info: 'May quần áo, làm đồ dùng, đóng nội thất' },
   // nhà: vào trong được, room = cỡ phòng [rộng, sâu] tính bằng mét
   nhatre: { n: 'Nhà sàn tre', w: 3, d: 3, need: { tre: 24, go: 8, soi: 12 }, learn: 'base', house: 1, room: [5.5, 4.5], info: 'Vào trong ở và trang trí' },
@@ -513,6 +606,15 @@ export const FISH = {
   bang: { n: 'Cá băng', sell: 90, w: 1, at: [4, 3] },
   mu: { n: 'Cá hang mắt trắng', sell: 48, w: 8, at: [-9] }, // -9: hồ ngầm trong hang pha lê
   phac: { n: 'Cá pha lê', sell: 170, w: 1, at: [-9] },
+  trich: { n: 'Cá trích', sell: 16, w: 9, at: [16, 17, 18] },
+  thu: { n: 'Cá thu', sell: 42, w: 6, at: [17, 18] },
+  muc: { n: 'Mực ống', sell: 48, w: 5, at: [17, 18] },
+  cua: { n: 'Cua biển', sell: 38, w: 5, at: [16, 17] },
+  ngu: { n: 'Cá ngừ', sell: 85, w: 3, at: [18] },
+  kiem: { n: 'Cá kiếm', sell: 220, w: 1, at: [18] },
+  duong: { n: 'Cá dương đỏ', sell: 95, w: 2, at: [11, 13] },
+  chach: { n: 'Cá chạch suối', sell: 24, w: 7, at: [12, 13, 14, 15] },
+  lanh: { n: 'Cá trắng hồ băng', sell: 55, w: 5, at: [10] },
 };
 // Món ăn: tên và giá bán (công thức nằm trong RECIPES)
 export const DISHES = {
@@ -534,6 +636,36 @@ export const DISHES = {
   supnam: { n: 'Súp nấm sáng', sell: 130 },
 };
 // Tính cách của thú: mỗi bạn có một nét riêng, hiện khi vuốt ve
+const ORE_SVG = (c, gem) =>
+    sv(
+      gem
+        ? `<path d="M5 34 9 22l22-1 5 13z" fill="#7d7974"/><path d="M12 25 9 14l5-6 5 6-1 12zM22 27l-1-16 5-8 6 8-2 16z" fill="${c[0]}"/><path d="M14 8l1 17M26 3l0 23M32 11l-6 3-5-3" stroke="${c[1]}" stroke-width="1.6" fill="none"/><path d="M14 8l5 6-4 1zM26 3l6 8-6 3z" fill="${c[1]}"/>`
+        : `<path d="M4 31 9 14l12-7 13 9 2 15z" fill="#7d7974"/><path d="M9 14l12-7 3 8-9 6z" fill="#97928b"/><path d="M13 19l6-3 2 6-6 2zM25 14l5 2-1 5-5-1zM21 26l7 1-1 4-6-1z" fill="${c[0]}"/><path d="M13 19l6-3 .6 2-6 3zM25 14l5 2-.3 1.6-5-1.6zM21 26l7 1-.3 1.4-7-1z" fill="${c[1]}"/>`,
+    ),
+  ING_SVG = (c) => sv(`<path d="M3 29 9 17h14l-4 12z" fill="${c[0]}"/><path d="M19 29l4-12 14 2-3 11z" fill="${c[0]}" opacity=".8"/><path d="M9 17l4-5h14l-4 5z" fill="${c[1]}"/><path d="M23 17l4-5 12 2-2 5z" fill="${c[1]}" opacity=".8"/><path d="M8 24h8" stroke="${c[1]}" stroke-width="1.6"/>`);
+for (const k in ORES) if (k != 'quang') IC[k] = ORE_SVG(ORES[k].c, ORES[k].gem);
+for (const k in INGOTS) IC[k] = ING_SVG(INGOTS[k].c);
+Object.assign(IC, {
+  ngoc: sv('<path d="M3 24q17 16 34 0-4 12-17 12T3 24z" fill="#b99bb0"/><path d="M3 22Q8 4 20 4t17 18q-17 12-34 0z" fill="#d8c0d0"/><path d="M20 5v18M12 8l5 15M28 8l-5 15" stroke="#b99bb0" stroke-width="1.5"/><circle cx="20" cy="26" r="6.5" fill="#fdf6f0"/><circle cx="18" cy="24" r="2" fill="#fff"/>'),
+  sanho: sv('<path d="M20 36V20M20 28q-9-1-9-12M11 20q-5-1-5-7M20 24q9-2 9-13M28 17q6-1 6-7M20 20V6" stroke="#f0707a" stroke-width="4.4" fill="none" stroke-linecap="round"/><g fill="#ffc2c0"><circle cx="20" cy="6" r="1.5"/><circle cx="6" cy="13" r="1.4"/><circle cx="34" cy="10" r="1.4"/></g>'),
+  rong: sv('<path d="M13 37q-6-9 0-17t-1-16M21 37q6-10 0-18t2-16M29 37q-5-8 0-15t-1-12" stroke="#3f8a4a" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M13 35q-5-8 0-15M21 35q5-9 0-16" stroke="#7cc268" stroke-width="1.5" fill="none"/>'),
+  vaytl: sv('<path d="M20 3q16 8 14 20-3 10-14 14Q9 33 6 23 4 11 20 3z" fill="#2f8f8a"/><path d="M20 3q16 8 14 20-3 10-14 14z" fill="#1f6f74"/><path d="M11 13q9 7 18 0M9 21q11 9 22 0M12 29q8 6 16 0" stroke="#8ff0d8" stroke-width="1.7" fill="none"/>'),
+  loluyen: sv('<path d="M8 36V17l5-9h14l5 9v19z" fill="#7d7974"/><path d="M13 8l3-6h8l3 6z" fill="#5f5b57"/><path d="M8 17h24M8 26h24M16 17v9M25 8v9M13 26v10M27 26v10" stroke="#5f5b57" stroke-width="1.3"/><path d="M14 36q0-13 6-13t6 13z" fill="#2b1a14"/><path d="M16 36q0-7 4-9 4 2 4 9z" fill="#ff7a2a"/><path d="M18 36q0-4 2-5 2 1 2 5z" fill="#ffd25a"/>'),
+  thung: sv('<path d="M3 18q17-9 34 0-2 14-17 14T3 18z" fill="#a9783e"/><ellipse cx="20" cy="18" rx="17" ry="6" fill="#6e4a24"/><path d="M4 21q16 8 32 0M7 26q13 7 26 0M12 24l3 7M20 25v7M28 24l-3 7" stroke="#7c5426" stroke-width="1.3" fill="none"/><path d="M33 4 18 20" stroke="#8a5530" stroke-width="2.6"/><path d="M16 18l5 4-6 5z" fill="#c98b50"/>'),
+  buom: sv('<path d="M3 27h34q-3 9-9 9H11q-6 0-8-9z" fill="#96592f"/><path d="M3 27h34l-1 3H4z" fill="#c98b50"/><path d="M19 27V3" stroke="#6e4527" stroke-width="2.4"/><path d="M21 4q12 8 13 20H21z" fill="#e2704a"/><path d="M17 7Q8 14 6 24h11z" fill="#f4e6c8"/><path d="M21 11h7M21 17h11" stroke="#b5432a" stroke-width="1.3"/>'),
+  bua: sv('<path d="M20 2v7" stroke="#c8402e" stroke-width="2.4"/><circle cx="20" cy="20" r="12" fill="#f0c24a"/><circle cx="20" cy="20" r="9" fill="#2f8f8a"/><path d="M13 17q7 6 14 0M12 22q8 7 16 0" stroke="#8ff0d8" stroke-width="1.8" fill="none"/><circle cx="20" cy="18" r="3.4" fill="#fff4f2"/><path d="M14 31l-2 8M20 32v7M26 31l2 8" stroke="#c8402e" stroke-width="2.2"/>'),
+  lac: sv('<path d="M4 22q8-3 12 0 2-9 9-13 1 6-2 11 7-1 12 4-7 1-12 4-6 4-12 2-5-2-7-8z" fill="#2f8f86"/><path d="M16 22q2-9 9-13 1 6-2 11z" fill="#e8b84a"/><path d="M16 23 2 21l9-3z" fill="#e8b84a"/><path d="M23 27l15 8-11-4M22 28l11 10" stroke="#e2603a" stroke-width="2" fill="none"/><circle cx="12" cy="20.5" r="1.4" fill="#1c1c1c"/><path d="M13 18q2-7 8-9" stroke="#e2603a" stroke-width="1.8" fill="none"/>'),
+  rua: sv('<ellipse cx="18" cy="20" rx="12" ry="9.5" fill="#7a5a34"/><path d="M9 15l9-3 9 3 1 8-10 4-10-4z" fill="#b98a4a"/><path d="M18 12v15M9 15l19 8M28 15 8 23" stroke="#7a5a34" stroke-width="1.3"/><circle cx="33" cy="17" r="4.6" fill="#8fae6a"/><circle cx="34.5" cy="16" r="1.1" fill="#222"/><path d="M24 28q4 6 9 5-2-5-6-8zM10 27q-2 6-7 6 0-6 4-9z" fill="#5f8a4a"/>'),
+  mulan: sv('<circle cx="20" cy="18" r="14" fill="#c8793a"/><path d="M7 28h26l3 8H4z" fill="#a35a28"/><circle cx="20" cy="18" r="8.5" fill="#7a4020"/><circle cx="20" cy="18" r="6.6" fill="#9fd8ea"/><path d="M15 16q3-4 7-3" stroke="#fff" stroke-width="1.8" fill="none"/><path d="M7 31h26" stroke="#e0a060" stroke-width="1.4" stroke-dasharray="1.5 3"/><path d="M20 4v-3h5" stroke="#a35a28" stroke-width="3" fill="none"/>'),
+});
+/** Icon dụng cụ k theo bậc t: thay màu phần kim loại. */
+export function toolIc(k, t) {
+  const c = TIERS[t].c,
+    s = IC[k];
+  if (k == 'can') return s.replaceAll('#5fb0d6', c[0]).replaceAll('#3f86ad', c[2]).replaceAll('#2d6485', c[2]);
+  if (k == 'rod') return s.replaceAll('#9a6235', t ? c[0] : '#9a6235').replaceAll('#5e3820', c[2]);
+  return s.replaceAll('#8fa3b5', c[0]).replaceAll('#e2ebf1', c[1]).replaceAll('#eef4f8', c[1]).replaceAll('#6f8598', c[2]);
+}
 export const TRAITS = ['hiếu động', 'ham ngủ', 'tò mò', 'nhút nhát', 'tham ăn', 'điệu đà', 'hay hát', 'gan dạ'];
 
 /*

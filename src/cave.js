@@ -116,7 +116,7 @@ const TEAL = ['#1fa3b8', '#48d0dc', '#bdf6fa'],
 /** Màu pha lê theo khoang: tím bên trái, hồng ở giếng trời, còn lại xanh ngọc. */
 export const tint = (n) => (n.x < -8 ? VIO : n.z < -18 ? ROSE : TEAL);
 /** Cụm pha lê n cây, cao h, màu P (gốc, thân, ngọn). */
-function cluster(n, h, P, r) {
+export function cluster(n, h, P, r) {
   const L = [],
     AX = new T3.Vector3(),
     Q = new T3.Quaternion(),
@@ -136,7 +136,7 @@ function cluster(n, h, P, r) {
   }
   return L;
 }
-function mushroom(L, G, x, y, z, s, r, c = '#2fc7a4') {
+export function mushroom(L, G, x, y, z, s, r, c = '#2fc7a4') {
   L.push(part(cyl(0.028 * s, 0.045 * s, 0.26 * s, 8), '#cfe8e0', [x, y + 0.13 * s, z]));
   G.push(
     part(new T3.SphereGeometry(0.13 * s, 14, 8, 0, PI * 2, 0, PI / 2), c, [x, y + 0.23 * s, z], [(r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3], [1, 0.8, 1]),
@@ -144,7 +144,7 @@ function mushroom(L, G, x, y, z, s, r, c = '#2fc7a4') {
   );
   for (let i = 0; i < 4; i++) G.push(part(sph(0.018 * s, 6, 5), '#eafff8', [x + cos(i * 1.7) * 0.075 * s, y + (0.315 - (i % 2) * 0.02) * s, z + sin(i * 1.7) * 0.075 * s]));
 }
-function nodeMesh(n, r) {
+export function nodeMesh(n, r) {
   const L = [],
     G = [];
   if (n.k == 'pha') {
@@ -198,7 +198,7 @@ function saola() {
   return d;
 }
 /** Dơi nhỏ bay vòng trên cao. */
-function bat() {
+export function bat() {
   const g = new T3.Group(),
     b = mk([
       part(sph(0.11, 14, 10), '#6b5a68', [0, 0, 0], u, [0.85, 0.9, 1.1]),
@@ -228,7 +228,7 @@ function bat() {
 
 /* ---------- dựng lòng hang (một lần, lúc vào lần đầu) ---------- */
 /** Toạ độ vân đá riêng từng tam giác theo mặt chính của nó, để vách cong không bị kéo vân. */
-function triUV(g) {
+export function triUV(g) {
   const p = g.attributes.position.array,
     U = new Float32Array((p.length / 3) * 2);
   for (let i = 0; i < p.length; i += 9) {
@@ -249,7 +249,7 @@ function triUV(g) {
   return g;
 }
 /** Các mảng đá lồi lõm: đẩy đỉnh theo pháp tuyến một đoạn f(x, y, z). */
-function rough(g, f) {
+export function rough(g, f) {
   const p = g.attributes.position,
     n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
@@ -257,6 +257,7 @@ function rough(g, f) {
     p.setXYZ(i, p.getX(i) + n.getX(i) * q, p.getY(i) + n.getY(i) * q, p.getZ(i) + n.getZ(i) * q);
   }
 }
+export { crystalM, wallM, waterM };
 export function buildCave() {
   const r = rng(417),
     g = new T3.Group(),
@@ -581,3 +582,21 @@ export function buildMouth(scene, col) {
   for (const [X, Z, q] of [[-2.3, 0, 1.3], [2.3, 0, 1.3], [0, -2.8, 2.3], [-3.2, -2.8, 2.2], [3, -2.8, 2.2], [-3.7, -1.2, 1.5], [3.8, -1.3, 1.4], [0, -1.6, 1], [-3.4, 2.9, 0.75], [0.5, 48.3, 0.6]]) col.push([...W(X, Z), q]);
   return g;
 }
+
+/* ---------- đèn trong hang, và bảng mô tả hang cho main.js (các hầm mỏ ở mines.js trả về cùng các khóa) ---------- */
+/** Các cụm pha lê, giếng trời, cửa hang tỏa sáng: [x, y, z, màu] trong hang. Đèn PL theo những chỗ gần người chơi nhất. */
+const CAVEL = [
+  [-7.4, 1.6, -0.8, 0x3fd8ea],
+  [5, 1.5, -3.6, 0x3fd8ea],
+  [0.5, 4.8, -2.5, 0x3fd8ea],
+  [-12, 1.8, -8.6, 0xa56ff0],
+  [-9.4, 3.4, -10, 0xa56ff0],
+  [15.6, 1.9, -7.4, 0x3fd8ea],
+  [12, 5, -10.5, 0x3fd8ea],
+  [12.6, 1.6, -14, 0x3fd8ea],
+  [GLADE.x, 3.6, GLADE.z, 0xfff0cc],
+  [2.8, 1.4, -20.5, 0xff8fbe],
+  [0, 1.9, DZ - 0.8, 0xcfe6f5],
+  [0.6, 2.2, 8, 0x3fd8ea],
+];
+export const HANG = { key: 'hang', name: 'Hang Pha Lê', mouth: MOUTH, CA, CC, LAKE, NODES, field, bump: caveBump, build: buildCave, lamp: CAVEL, fog: 0x070d16, sky: 0x7fa8c4, gnd: 0x2c3a52, coin: 150, gift: {}, furn: 'f_phale' };

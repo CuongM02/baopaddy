@@ -46,6 +46,14 @@ import {
   RECIPES,
   RNAME,
   MATS,
+  ORES,
+  INGOTS,
+  TIERS,
+  SEAN,
+  UPNEED,
+  MSELL,
+  GEAR,
+  toolIc,
   BUILD,
   PIECES,
   PMATS,
@@ -63,7 +71,7 @@ import { room, furn, WALLH } from './home.js';
 import { chibi, quad, crow, building, ghostOf, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
 import { U, PAL, vm, glow, litterMat, mk, setFur } from './materials.js';
 import { cropGeo, soilG, debris, pathG, lantern } from './crops.js';
-import { buffalo, hen, duck, rabbit, deer, RIDEY } from './characters.js';
+import { buffalo, hen, duck, rabbit, deer, RIDEY, toolTiers } from './characters.js';
 import { SFX, audio, audioState } from './sound.js';
 import { makePost, QUALITY } from './post.js';
 import {
@@ -86,13 +94,15 @@ import {
   water,
   skyU,
   sky,
+  moveHills,
   refreshEnv,
   flame,
   houseDoor,
   houseShell,
   DECK,
 } from './world.js';
-import { WL, EDGE, HALF, biomeAt, BIOMES, B, mapCanvas, LABELS, LAKES, lakeWater, VILLAGES, villageCol, villageNear, pondAt } from './terrain.js';
+import { WL, EDGE, HALF, IN, biomeAt, BIOMES, B, mapCanvas, LABELS, LAKES, lakeWater, VILLAGES, villageCol, villageNear, pondAt, updateTerrain, moveWater, swell, seaDist, isSea } from './terrain.js';
+import { buildWilds, updateWilds, oreOf, GIANTS } from './wilds.js';
 import { buildVillages, updateVillages, villageSpin } from './village.js';
 import {
   flora,
@@ -124,6 +134,7 @@ import {
   BID,
   PALS,
   SPARE,
+  setReach,
   solidsNear,
   addTree,
   dropTree,
@@ -136,7 +147,19 @@ import { makeCoop } from './mates.js';
 import { emote } from './emotes.js';
 import { HOMER, packYard } from './yard.js';
 import { makeFavors, split, JOBS } from './favor.js';
-import { MOUTH, CA, CC, CY, DZ, LAKE, GLADE, NODES, SAOLA, buildCave, buildMouth, caveBump, field, tint } from './cave.js';
+import { MOUTH, CY, DZ, LAKE, NODES, SAOLA, HANG, buildMouth, field, tint } from './cave.js';
+import { makeMine } from './mines.js';
+import { MINES, SPOTS, TRENCH, ISLES, isleAt, VOL, poolAt, lavaD, inCrater } from './lands.js';
+import { buildPlaces, updatePlaces, deckAt, LOOT, DRUM } from './places.js';
+import { buildSeafloor } from './seafloor.js';
+import { makeTravel } from './travel.js';
+import { ARMS, ARMK, ARMT, ARMNEED, HON, HONNEED, GIAP, GIAPK, GIAPT, giapNeed, giapDef, softOf, healOf, armIc, giapIc, armN, giapN, QUAI, KHI, TOC, TOCK, DAN } from './wardata.js';
+import { armTiers, giapStr, warG, stepArms } from './arms.js';
+import { makeFight } from './fight.js';
+import { makeNeeds, feedOf, drinkOf, cleanNeed, BAU } from './needs.js';
+import { makeMobs, defOf } from './mobs.js';
+import { buildCamps, campCol, makeCamps, CAMPS, ALTARS } from './camps.js';
+import { makeSecret, chestsOf, HIDE } from './secret.js';
 import { makeMarket, marketDay, marketSpot, blockStalls, MARKET, STALLS } from './market.js';
 import { frames, stash, veil, grounds, WH, STEP, PMAX, floorAt, covers, pushFrames, stepFrames, slots as pieceSlots, parts as pieceParts, freshSpot, attach, detach, losing, loadFrames, preview, setFurn, itemSpot, itemAhead, addItem, dropItem, toW as frameW, ghosts, hushed, setHush, buried, setPal, unpack } from './frame.js';
 setFurn(FURN);
@@ -151,9 +174,11 @@ $('#coin').innerHTML =
   '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#d08a17"/><circle cx="12" cy="11" r="10" fill="#ffc94a"/><path d="M9 8h6v6H9z" fill="#b87612"/></svg><span></span>';
 
 /* ---------- trạng thái lưu được ---------- */
-const WMAX = 20,
+const wmax = () => TIERS[G.tool.can].wat, // sức chứa bình tưới theo bậc
   KEY = 'baopaddy1',
-  NT = 5; // số dụng cụ đứng đầu thanh đồ (không có số lượng)
+  NT = 5, // số dụng cụ đứng đầu thanh đồ (không có số lượng)
+  VK = ITEMS.findIndex((o) => o.k == 'vk'), // ô vũ khí, phím 0
+  isSeed = (i) => i >= NT && i < VK;
 const fresh = () => ({
   tiles: null,
   seed: { lua: 6, bi: 4, bao: 3, den: 2, path: 8, fence: 8, lamp: 2, fire: 1, tent: 0, moi: 0, phan: 0 },
@@ -164,7 +189,7 @@ const fresh = () => ({
   sea: 2,
   q: 0,
   qn: 0,
-  water: WMAX,
+  water: 20,
   known: {},
   p: [0, 5],
   egg: {},
@@ -195,10 +220,43 @@ const fresh = () => ({
   fishN: {}, // cá đã câu
   job: {}, // việc đang nhận giúp dân làng: id dân -> { i, n } (xem favor.js)
   cave: {}, // hang pha lê: { seen, n: { số của mỏ: ngày lấy }, pet: ngày vuốt sao la, sao: 1 đã làm quen, ruong: 1 đã mở rương }
+  mines: {}, // các hầm mỏ khác: khóa mỏ -> { seen, n, ruong } như cave
+  tool: { hoe: 0, can: 0, axe: 0, pick: 0, rod: 0 }, // bậc của từng dụng cụ (TIERS trong data.js)
+  gear: {}, // đồ đi biển đã làm: thuyền, mũ lặn
+  boat: null, // thuyền của mình đậu ở đâu: { k, x, z, a }
+  loot: {}, // rương báu đã mở
+  lac: {}, // Chim Lạc: { on: 1 đã làm quen }
+  tl: {}, // Thuồng Luồng: { seen, n (số ngọc đã tặng), day }
+  ban: {}, // bạn dưới biển đã vuốt ve: khóa loài -> { n, day }
   mk: null, // đã mua bán gì ở phiên chợ hôm nay (xem market.js)
   dish: {}, // món đã nấu
   wx: 0, // thời tiết hôm nay: 0 nắng, 1 mưa
+  // chiến đấu (số liệu ở wardata.js)
+  hp: 100,
+  arm: { kiem: 0, giao: -1, chuy: -1, cung: -1 }, // bậc từng món vũ khí, -1 là chưa có
+  gp: { mu: -1, ao: -1, quan: -1, giay: -1 }, // bậc từng món giáp
+  wk: 'kiem', // vũ khí đang dùng
+  kham: {}, // tim nguyên tố khảm vào vũ khí: món -> lua, bang, sam, moc
+  hg: 1, // có hiện áo giáp trên người không
+  quai: 0, // quái vật: 0 bật, 1 hiền (chỉ đánh lại), 2 tắt
+  mob: {}, // đã hạ mỗi loại bao nhiêu con; '@khóa' là số lần đánh tan trại bộ lạc
+  camp: {}, // trại bộ lạc: { d: ngày đánh tan, o: đã mở rương tù trưởng, c: ngày lục từng thùng }
+  boss: {}, // trùm triệu hồi đã hạ mấy lần; mỗi loại trùm thêm 10 máu tối đa
+  dan: {}, // đàn tế đã dâng lễ ngày nào
+  rg: {}, // rương bí mật: { d: ngày, o: các chỗ đã mở hôm đó, n: tổng số đã mở }
+  dem: { d: 0, cay: 0, mo: 0, xong: {} }, // hôm nay đã chặt mấy cây, đập mấy tảng quặng, trùm nhỏ nào đã ra
+  hq: 0, // đã chỉ cách đánh nhau chưa
+  need: { an: 100, uong: 100, ben: 100 }, // thức ăn, nước uống, sức bền (needs.js)
+  bau: BAU, // bầu nước mang theo còn mấy ngụm
+  sinh: 0, // đói, khát, mệt: 0 bật, 1 tắt
 });
+let fight = null, // máu, ra đòn (fight.js), mấy phần này dựng ở cuối tệp
+  needs = null, // đói, khát, mệt (needs.js)
+  mobs = null,
+  camps = null,
+  secret = null;
+/** Sổ đếm của hôm nay, sang ngày mới thì về 0. */
+const today = () => (G.dem.d == G.day ? G.dem : (G.dem = { d: G.day, cay: 0, mo: 0, xong: {} }));
 let G = fresh();
 let yard = null; // đang ghé vườn của bạn chơi cùng: { k (số của bạn), n (tên, đã esc), Y (vườn, xem yard.js) }
 const load = () => {
@@ -439,7 +497,7 @@ const redraw = (k) => {
 const SOLIDS = ['tree', 'bamboo', 'cactus', 'rock'];
 /** Góc quay của đồ đặt trên ô: bản lưu cũ ghi radian, bản mới ghi số lần quay 90 độ. */
 const rAng = (t) => (t.r > 3 || t.r % 1 ? t.r : (t.r || 0) * (PI / 2));
-const NEWB = ['ghe', 'chau', 'bu', 'gieng', 'nhacho', 'lo', 'ban']; // đồ 1 ô vẽ bằng building()
+const NEWB = ['ghe', 'chau', 'bu', 'gieng', 'nhacho', 'lo', 'ban', 'loluyen']; // đồ 1 ô vẽ bằng building()
 /** Độ cao chân đế: trung bình độ cao các ô dưới công trình. */
 function footY(i, j, w, d) {
   let s = 0;
@@ -520,8 +578,11 @@ function rebuildHero() {
   hero.root.traverse((o) => o.geometry && !o.geometry.isInstancedBufferGeometry && o.geometry.dispose());
   hero = chibi(G.look);
   scene.add(hero.root);
+  heroTools();
   pick(sel < 0 ? null : sel);
 }
+let travel = null; // thuyền, lặn, Chim Lạc (travel.js), dựng ở cuối tệp
+const away = () => !!travel && travel.busy(); // đang trên thuyền, dưới nước hoặc trên lưng chim
 // up: đang trên bậc thang, hiên nhà sàn. base: độ cao chỗ chân đứng; on: đang đứng trên nhà tự ghép
 const me = { up: false, fy: 0, base: 0, on: false, x: 0, z: 5, y: 0, ry: PI, vx: 0, vz: 0, ph: 0, act: null, ride: false, sit: null, swim: false, fish: null, jy: 0, jv: 0, land: 0 };
 const hashS = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -936,13 +997,18 @@ const PL = Array.from({ length: touch ? 3 : 5 }, () => {
 
 /* ---------- giao diện ---------- */
 let sel = 0; // ô đang cầm trong thanh 1-9; -1 là tay không
-$('#bar').innerHTML = ITEMS.map((o, i) => `<button data-i="${i}" title="${o.n}" aria-label="${o.n}">${o.ic}<s>${i + 1}</s><u></u></button>`).join('');
+$('#bar').innerHTML = ITEMS.map((o, i) => `<button data-i="${i}" title="${o.n}" aria-label="${o.n}">${o.ic}<s>${(i + 1) % 10}</s><u></u>${o.k == 'can' ? '<var title="Nước trong bình"><b></b></var>' : ''}</button>`).join('');
 const slots = [...$('#bar').children];
+/** Hiện đúng món đang cầm: dụng cụ, hoặc vũ khí đang dùng. */
+const showHold = () => {
+  const k = sel < 0 ? '' : sel == VK ? G.wk : ITEMS[sel].k;
+  for (const m of hero.hold.children) m.visible = m.name == k;
+};
 /** Cầm ô i (vượt hai đầu thì vòng lại); i = null là cất hết, tay không. */
 const pick = (i) => {
   sel = i == null ? -1 : (i + ITEMS.length) % ITEMS.length;
   slots.forEach((b, j) => b.classList.toggle('on', j == sel));
-  for (const m of hero.hold.children) m.visible = sel >= 0 && m.name == ITEMS[sel].k;
+  showHold();
   if (playing && sel >= 0) slots[sel].scrollIntoView({ block: 'nearest', inline: 'center' });
   if (me.fish && (sel < 0 || ITEMS[sel].k != 'rod')) stopFish();
 };
@@ -951,14 +1017,29 @@ const choose = (i) => pick(i == sel ? null : i);
 slots.forEach((b, i) => (b.onclick = () => choose(i)));
 const seenN = () => Object.keys(G.seen).length,
   kindsN = () => Object.keys(G.found).length,
-  qProg = (q) => (q[0] == 'seen' ? seenN() : q[0] == 'kinds' ? kindsN() : G.qn);
+  // việc tính theo những gì đã có trong bản lưu, làm trước khi tới lượt cũng được tính
+  QHAVE = {
+    seen: seenN,
+    kinds: kindsN,
+    tool: () => Object.values(G.tool).reduce((a, b) => a + b, 0),
+    dong: () => Object.keys(G.gear).filter((k) => BOATK.includes(k) && G.gear[k]).length,
+    ruong: () => Object.keys(G.loot).length,
+    lac: () => (G.lac.on ? 1 : 0),
+    tl: () => G.tl.n || 0,
+    vukhi: () => ARMK.reduce((a, k) => a + G.arm[k] + 1, -1),
+    giap: () => GIAPK.filter((k) => G.gp[k] >= 0).length,
+    rbm: () => G.rg.n || 0,
+    trai: () => TOCK.reduce((a, k) => a + (G.mob['@' + k] || 0), 0),
+    trum: () => Object.values(G.boss).reduce((a, b) => a + b, 0),
+  },
+  qProg = (q) => (QHAVE[q[0]] ? QHAVE[q[0]]() : G.qn);
 function ui() {
   $('#coin span').textContent = G.coin;
   $('#day').textContent = `Ngày ${G.day}, mùa ${SEA[G.sea]}${G.wx ? (G.sea == 3 ? ', tuyết rơi' : ', mưa') : ''}${marketDay(G.day) && G.h < 17 ? ', có chợ phiên' : ''}`;
-  $('#water i').style.width = (G.water / WMAX) * 100 + '%';
+  $('#bar var b').style.width = min(1, G.water / wmax()) * 100 + '%';
   slots.forEach((b, i) => {
     const n = G.seed[ITEMS[i].k];
-    if (i >= NT) {
+    if (isSeed(i)) {
       b.querySelector('u').textContent = n;
       b.classList.toggle('zero', !n);
     }
@@ -989,10 +1070,15 @@ const float = (x, y, z, h) => {
 };
 const say = (h) => float(me.x, 1.7 + me.y, me.z, h);
 function bump(e) {
+  if (e == 'chop') today().cay++; // chặt nhiều cây, đập nhiều quặng trong ngày thì chủ rừng, chủ núi nổi giận (mobs.js)
+  if (e == 'ore') today().mo++;
   favor.event(e);
+  quest(e);
+}
+function quest(e) {
   const q = QUEST[G.q];
   if (q && q[0] == e) {
-    if (e != 'seen' && e != 'kinds') G.qn++;
+    if (!QHAVE[e]) G.qn++;
     if (qProg(q) >= q[1]) {
       G.q++;
       G.qn = 0;
@@ -1003,14 +1089,14 @@ function bump(e) {
       }, 350);
       if (G.q == QUEST.length) setTimeout(() => toast('Xong hết việc!', 'Cả thung lũng là của bạn', IC.lamp), 900);
       const n = QUEST[G.q];
-      if (n && (n[0] == 'seen' || n[0] == 'kinds')) setTimeout(() => bump(n[0]), 600);
+      if (n && QHAVE[n[0]]) setTimeout(() => quest(n[0]), 600);
       if (n && n[0] == 'adopt' && G.adopt) setTimeout(() => bump('adopt'), 600);
     }
   }
   ui();
 }
 const DLG = ['#set', '#shop', '#help', '#map', '#book', '#craft', '#name', '#cook', '#build', '#ward', '#bag', '#gift', '#furn', '#coop', '#ask', '#cho'];
-const modal = () => DLG.some((d) => !$(d).hidden);
+const modal = () => DLG.some((d) => !$(d).hidden) || !!me.down; // me.down: đang xỉu
 
 /* ---------- nguyên liệu và công thức ---------- */
 const fishIn = () => Object.keys(FISH).filter((k) => G.prod[k] > 0).sort((a, b) => FISH[a].sell - FISH[b].sell);
@@ -1100,7 +1186,7 @@ const learnHint = (k) => {
 };
 const outName = (k) => {
   const r = RECIPES[k];
-  return r.kind == 'wear' ? WEAR[k].n : r.kind == 'furn' ? FURN[k].n : r.kind == 'item' ? RNAME[r.out] : DISHES[r.out || k].n;
+  return r.kind == 'mat' ? MATS[k].n : r.kind == 'gear' ? GEAR[k].n : r.kind == 'wear' ? WEAR[k].n : r.kind == 'furn' ? FURN[k].n : r.kind == 'item' ? RNAME[r.out] : DISHES[r.out || k].n;
 };
 function learn(k, from) {
   if (known(k)) return false;
@@ -1120,7 +1206,7 @@ function penFor(k) {
   return null;
 }
 const shopRows = () => {
-  const seeds = ITEMS.slice(NT).map(
+  const seeds = ITEMS.slice(NT, VK).map(
     (o, i) =>
       `<div class="row">${o.ic}<div>Hạt ${o.n.toLowerCase()}<small>Bán được ${CROPS[o.k].sell} xu, đang có ${G.seed[o.k]}</small></div><button data-b="s${i + NT}" ${G.coin < o.p ? 'disabled' : ''}>${o.p} xu</button></div>`,
   );
@@ -1138,7 +1224,10 @@ const shopRows = () => {
       const L = (RECIPES[k] || BUILD[k]).learn;
       return `<div class="row">${IC.book}<div>Công thức ${RECIPES[k] ? outName(k).toLowerCase() : BUILD[k].n.toLowerCase()}<small>${RECIPES[k] ? (RECIPES[k].st == 'oven' ? 'Nướng ở lò nướng' : 'Nấu bên lửa trại') : 'Xây được'}</small></div><button data-b="r${k}" ${G.coin < L ? 'disabled' : ''}>${L} xu</button></div>`;
     });
-  return `<h3>Hạt giống</h3>${seeds.join('')}<h3>Thú nuôi</h3>${ani.join('')}<h3>Thú cưng</h3>${pet.join('')}${rec.length ? '<h3>Công thức</h3>' + rec.join('') : ''}`;
+  const ore = Object.keys(MSELL)
+    .filter((k) => G.res[k] > 0)
+    .map((k) => `<div class="row">${IC[k]}<div>${MATS[k].n}<small>Đang có ${G.res[k]}, ${MSELL[k]} xu một viên</small></div><button data-b="m${k}">Bán 1</button></div>`);
+  return `${ore.length ? '<h3>Bán quặng, đá quý</h3>' + ore.join('') : ''}<h3>Hạt giống</h3>${seeds.join('')}<h3>Thú nuôi</h3>${ani.join('')}<h3>Thú cưng</h3>${pet.join('')}${rec.length ? '<h3>Công thức</h3>' + rec.join('') : ''}`;
 };
 function shop() {
   const n = Object.entries(G.prod).filter((e) => e[1] > 0),
@@ -1186,6 +1275,10 @@ $('#shopL').onclick = (e) => {
     const a = spawnBuddy(bd);
     $('#shop').hidden = true;
     rename(a);
+  } else if (c == 'm') {
+    if (!(G.res[k] > 0)) return;
+    G.res[k]--;
+    G.coin += MSELL[k];
   } else if (c == 'r') {
     const L = (RECIPES[k] || BUILD[k]).learn;
     if (G.coin < L) return;
@@ -1211,6 +1304,8 @@ function settings() {
   $('#setL').innerHTML =
     row('Âm thanh', 'snd', ['Bật', 'Tắt'], audioState.on ? 0 : 1) +
     row('Đồ họa', 'gfx', QUALITY.map((q) => q.n), ql) +
+    row('Quái vật', 'qv', ['Bật', 'Hiền (chỉ đánh lại)', 'Tắt'], G.quai) +
+    row('Đói, khát, mệt', 'sinh', ['Bật', 'Tắt'], G.sinh) +
     row('Đổi mùa', 'sea', SEA.map((s) => s[0].toUpperCase() + s.slice(1)), G.sea);
   $('#set').hidden = false;
 }
@@ -1219,6 +1314,8 @@ $('#setL').onclick = (e) => {
   if (!b) return;
   const [k, v] = b.dataset.s.split(':');
   if (k == 'snd') audioState.on = v == 0;
+  if (k == 'qv') G.quai = +v;
+  if (k == 'sinh') G.sinh = +v;
   if (k == 'sea') {
     G.sea = +v;
     ui();
@@ -1241,14 +1338,129 @@ function recipeRow(k, btn, have) {
     ok = known(k);
   if (!ok) return `<div class="row lock">${IC.book}<div>???<small>${learnHint(k)}</small></div><button disabled>Chưa biết</button></div>`;
   const icon = r.kind == 'wear' ? IC[WEAR[k].part == 'hat' ? 'non' : WEAR[k].part == 'top' ? 'ao' : 'phu'] : icOf(r.out || k);
-  const done = r.kind == 'wear' && G.wear.includes(k);
-  return `<div class="row">${icon}<div>${outName(k)}${r.n > 1 ? ' ×' + r.n : ''}${have ? ` <em>(đang có ${have})</em>` : ''}<small>${needTxt(r.need)}</small></div><button data-${btn}="${k}" ${done || !enough(r.need) ? 'disabled' : ''}>${done ? 'Đã có' : btn == 'r' ? 'Làm' : 'Nấu'}</button></div>`;
+  const done = (r.kind == 'wear' && G.wear.includes(k)) || (r.kind == 'gear' && G.gear[k]);
+  return `<div class="row">${icon}<div>${outName(k)}${r.n > 1 ? ' ×' + r.n : ''}${have ? ` <em>(đang có ${have})</em>` : ''}<small>${r.kind == 'gear' ? GEAR[k].info + '<br>' : ''}${needTxt(r.need)}</small></div><button data-${btn}="${k}" ${done || !enough(r.need) ? 'disabled' : ''}>${done ? 'Đã có' : btn == 'r' ? 'Làm' : r.kind == 'mat' ? 'Luyện' : 'Nấu'}</button></div>`;
 }
+const TOOLN = { hoe: 'Cuốc', can: 'Bình tưới', axe: 'Rìu', pick: 'Cuốc chim', rod: 'Cần câu' };
+const toolN = (k) => TOOLN[k] + ' ' + TIERS[G.tool[k]].n;
+/** Nâng dụng cụ k được lợi gì ở bậc t. */
+const upTxt = (k, t) => {
+  const a = TIERS[t],
+    b = TIERS[t - 1];
+  return k == 'can'
+    ? `Chứa ${a.wat} lần tưới, tưới ${a.area} ô một lượt`
+    : k == 'hoe'
+      ? `Cuốc ${a.area} ô một lượt, đào gốc nhanh hơn`
+      : k == 'rod'
+        ? `Cá cắn câu nhanh hơn ${Math.round((1 - a.fish) * 100)}%, dễ gặp cá hiếm`
+        : `Nhanh gấp ${(1 / (a.hit * a.spd)).toFixed(1).replace('.', ',')} lần đồ gỗ${k == 'pick' ? hardTxt(t) : ', được thêm gỗ'}`;
+};
+const hardTxt = (t) => {
+  const L = Object.values(ORES).filter((o) => o.lv == t);
+  return L.length ? ', đập được ' + L.map((o) => o.n.toLowerCase().replace('quặng ', '')).join(', ') : ', được thêm quặng';
+};
+function toolRow(k) {
+  const t = G.tool[k] + 1,
+    N = UPNEED[t];
+  if (!N) return `<div class="row">${toolIc(k, t - 1)}<div>${toolN(k)}<small>Bậc cao nhất rồi</small></div><button disabled>Xịn nhất</button></div>`;
+  return `<div class="row">${toolIc(k, t)}<div>${TOOLN[k]} ${TIERS[t].n} <em>(đang dùng ${TIERS[t - 1].n})</em><small>${upTxt(k, t)}<br>${needTxt(N)}</small></div><button data-up="${k}" ${enough(N) ? '' : 'disabled'}>Nâng</button></div>`;
+}
+function upgrade(k) {
+  const t = G.tool[k] + 1,
+    N = UPNEED[t];
+  if (!N || !enough(N)) return;
+  spend(N);
+  G.tool[k] = t;
+  heroTools();
+  SFX.big();
+  toast('Dụng cụ mới!', toolN(k), toolIc(k, t));
+  burst(me.x, me.y + 1.2, me.z, TIERS[t].c, 34, 2.6);
+  bump('tool');
+}
+function gearMade(k) {
+  toast(BOATK.includes(k) ? 'Đóng xong thuyền!' : 'Làm xong!', BOATK.includes(k) ? GEAR[k].n + ': ra sát mép nước sâu rồi bấm F để thả' : GEAR[k].n, IC[k]);
+  if (travel) me.air = 1e3;
+  bump('dong');
+}
+/** Đổi mô hình và icon dụng cụ theo bậc đang có. */
+function heroTools() {
+  toolTiers(hero.hold, G.tool);
+  armTiers(hero.hold, G.arm, G.kham);
+  slots.forEach((b, i) => {
+    const k = ITEMS[i].k;
+    if (i == VK) {
+      b.querySelector('svg').outerHTML = armIc(G.wk, G.arm[G.wk]);
+      b.title = armN(G.wk, G.arm[G.wk]);
+      b.setAttribute('aria-label', b.title);
+      b.style.setProperty('--tier', TIERS[G.arm[G.wk]].c[0]);
+    }
+    if (i >= NT) return;
+    b.querySelector('svg').outerHTML = toolIc(k, G.tool[k]);
+    b.title = toolN(k);
+    b.setAttribute('aria-label', toolN(k));
+    b.style.setProperty('--tier', G.tool[k] ? TIERS[G.tool[k]].c[0] : 'transparent');
+  });
+  showHold();
+}
+/** Vừa đổi vũ khí, giáp: mặc lại cho nhân vật. */
+function gearLook() {
+  const gi = G.hg ? giapStr(G.gp) : '';
+  if ((G.look.gi || '') != gi) {
+    G.look.gi = gi;
+    rebuildHero();
+  } else heroTools();
+}
+const armTxt = (k, t) => `Sát thương ${Math.round(ARMS[k].dmg * ARMT[t])}${t ? ` (đang ${Math.round(ARMS[k].dmg * ARMT[t - 1])})` : ''}. ${ARMS[k].info}`;
+const pct = (g) => Math.round((1 - softOf(giapDef(g))) * 100);
+/** Một dòng làm hoặc nâng vũ khí, áo giáp k. */
+function warRow(k) {
+  const arm = k in ARMS,
+    [t, N] = fight.needOf(k),
+    ic = arm ? armIc : giapIc,
+    nm = arm ? armN : giapN;
+  if (!N) return `<div class="row">${ic(k, t - 1)}<div>${nm(k, t - 1)}<small>Bậc cao nhất rồi</small></div><button disabled>Xịn nhất</button></div>`;
+  return `<div class="row">${ic(k, t)}<div>${nm(k, t)} <em>(${t ? 'đang có ' + TIERS[t - 1].n : 'chưa có'})</em><small>${
+    arm ? armTxt(k, t) : `Đỡ được ${pct({ ...G.gp, [k]: t })}% sát thương khi mặc cả bộ đang có (giờ là ${pct(G.gp)}%)`
+  }<br>${needTxt(N)}</small></div><button data-war="${k}" ${enough(N) ? '' : 'disabled'}>${t ? 'Nâng' : 'Làm'}</button></div>`;
+}
+/** Khảm tim nguyên tố vào món đang dùng. */
+function honRow(h) {
+  const on = G.kham[G.wk] == h,
+    N = HONNEED(h);
+  return `<div class="row">${IC[HON[h].mat]}<div>${ARMS[G.wk].n} ${HON[h].n} <small>Đánh trúng thì ${HON[h].info}<br>${needTxt(N)}</small></div><button data-hon="${h}" ${on || !enough(N) ? 'disabled' : ''}>${on ? 'Đang khảm' : 'Khảm'}</button></div>`;
+}
+function warClick(b) {
+  if (b.dataset.war) {
+    const k = b.dataset.war,
+      [t, N] = fight.needOf(k);
+    if (!N || !enough(N)) return;
+    spend(N);
+    fight.raise(k, t);
+  } else {
+    const h = b.dataset.hon;
+    if (G.kham[G.wk] == h || !enough(HONNEED(h))) return;
+    spend(HONNEED(h));
+    G.kham[G.wk] = h;
+    heroTools();
+    SFX.big();
+    burst(me.x, me.y + 1.2, me.z, HON[h].c, 34, 2.6);
+    toast('Khảm xong!', `${ARMS[G.wk].n} ${HON[h].n}`, IC[HON[h].mat]);
+  }
+  ui();
+}
+const BOATK = ['thung', 'buom'];
 function craft() {
   const ks = Object.keys(RECIPES).filter((k) => RECIPES[k].st == 'craft');
   $('#craftL').innerHTML =
     '<p class="lead">Nguyên liệu lấy trong thiên nhiên: chặt cây, đập đá, nhặt cỏ sợi, hoa dại, cát, đất sét. Công thức mới học từ dân làng.</p>' +
-    `<h3>Quần áo</h3>${ks
+    `<h3>Nâng dụng cụ</h3>${Object.keys(TOOLN)
+      .map(toolRow)
+      .join('')}<p class="lead">Thỏi kim loại nấu ở lò luyện (bấm B để xây lò). Quặng nằm trong các tảng đá có đốm màu và trong hầm mỏ.</p><h3>Vũ khí</h3>${ARMK.map(warRow).join('')}<p class="lead">Cầm vũ khí bằng phím 0, đổi món bằng phím R. Nanh, vỏ cứng, bụi hồn, tín vật rơi ra từ quái và trại bộ lạc (xem Sổ tay).</p><h3>Áo giáp</h3>${GIAPK.map(warRow).join('')}<h3>Khảm tim nguyên tố vào ${armN(G.wk, G.arm[G.wk])}</h3>${Object.keys(HON)
+      .map(honRow)
+      .join('')}<h3>Đi biển</h3>${ks
+      .filter((k) => RECIPES[k].kind == 'gear')
+      .map((k) => recipeRow(k, 'r'))
+      .join('')}<h3>Quần áo</h3>${ks
       .filter((k) => RECIPES[k].kind == 'wear')
       .map((k) => recipeRow(k, 'r'))
       .join('')}<h3>Đồ dùng</h3>${ks
@@ -1261,13 +1473,25 @@ function craft() {
   $('#craft').hidden = false;
 }
 $('#craftL').onclick = (e) => {
+  const up = e.target.closest('[data-up],[data-war],[data-hon]');
+  if (up && !up.disabled) {
+    up.dataset.up ? upgrade(up.dataset.up) : warClick(up);
+    const y = $('#craft>div').scrollTop;
+    craft();
+    $('#craft>div').scrollTop = y;
+    return;
+  }
   const b = e.target.closest('[data-r]');
   if (!b) return;
   const k = b.dataset.r,
     r = RECIPES[k];
   if (!known(k) || !enough(r.need)) return;
   spend(r.need);
-  if (r.kind == 'wear') {
+  if (r.kind == 'gear') {
+    if (G.gear[k]) return;
+    G.gear[k] = 1;
+    gearMade(k);
+  } else if (r.kind == 'wear') {
     G.wear.push(k);
     toast('May xong!', WEAR[k].n + ' (mặc ở Tủ đồ)', IC[WEAR[k].part == 'hat' ? 'non' : WEAR[k].part == 'top' ? 'ao' : 'phu']);
   } else if (r.kind == 'furn') {
@@ -1287,10 +1511,10 @@ let cookSt = 'fire';
 function cook(st = 'fire') {
   cookSt = st;
   const ks = Object.keys(RECIPES).filter((k) => RECIPES[k].st == st);
-  $('#cookH').textContent = st == 'oven' ? 'Lò nướng bánh' : 'Bếp lửa trại';
+  $('#cookH').textContent = st == 'smelt' ? 'Lò luyện' : st == 'oven' ? 'Lò nướng bánh' : 'Bếp lửa trại';
   $('#cookL').innerHTML =
-    `<p class="lead">${st == 'oven' ? 'Nướng bánh từ bột gạo, trứng, sữa, trái cây. Bột gạo làm từ lúa ở bếp lửa.' : 'Ghép nông sản, quà rừng và cá thành món ngon. Muốn nướng bánh thì xây lò nướng.'}</p>` +
-    ks.map((k) => recipeRow(k, 'c')).join('');
+    `<p class="lead">${st == 'smelt' ? 'Nấu quặng với than đá thành thỏi. Mang thỏi ra bàn chế tạo để nâng dụng cụ lên bậc cao hơn.' : st == 'oven' ? 'Nướng bánh từ bột gạo, trứng, sữa, trái cây. Bột gạo làm từ lúa ở bếp lửa.' : 'Ghép nông sản, quà rừng và cá thành món ngon. Muốn nướng bánh thì xây lò nướng.'}</p>` +
+    ks.map((k) => recipeRow(k, 'c', st == 'smelt' && G.res[k])).join('');
   $('#cook').hidden = false;
 }
 $('#cookL').onclick = (e) => {
@@ -1301,6 +1525,16 @@ $('#cookL').onclick = (e) => {
     out = r.out || k;
   if (!known(k) || !enough(r.need)) return;
   spend(r.need);
+  if (r.kind == 'mat') {
+    G.res[out] = (G.res[out] || 0) + 1;
+    SFX.dig();
+    bump('smelt');
+    ui();
+    const y = $('#cook>div').scrollTop;
+    cook(cookSt);
+    $('#cook>div').scrollTop = y;
+    return;
+  }
   G.prod[out] = (G.prod[out] || 0) + 1;
   if (!G.dish[out]) setTimeout(() => toast('Món mới!', DISHES[out].n, IC.mon), 200);
   G.dish[out] = (G.dish[out] || 0) + 1;
@@ -1743,6 +1977,7 @@ function buildKey() {
   if (!playing || modal()) return;
   if (inside && inside.cave) return toast('Trong hang không xây được', 'Ra ngoài trời đã', IC.pha);
   if (inside) return furnish ? endFurn() : furnMenu();
+  if (away() || me.swim) return toast('Lên bờ rồi hãy xây', 'Đứng trên đất khô mới xây được', IC.home || IC.qua);
   if (furnish) return endFurn();
   if (yard) return toast('Về vườn mình rồi hãy xây', 'Đang ở vườn của ' + yard.n, IC.home || IC.qua);
   build || ghep ? endBuild() : buildMenu();
@@ -1838,7 +2073,7 @@ function enterHouse(key, at) {
 function leaveRoom() {
   if (furnish) endFurn();
   if (inside.cave) {
-    cave.g.visible = false;
+    cav.o.g.visible = false;
     for (const l of PL) {
       l.color.set(0xff9448);
       l.distance = 11;
@@ -2018,7 +2253,7 @@ function placeFurn() {
 }
 /** Va chạm trong phòng: tường (chừa ô cửa) và đồ đạc (trừ thảm). */
 function roomBump(x, z, r) {
-  if (inside.cave) return toW(...caveBump(...toL(x, z), r));
+  if (inside.cave) return toW(...cav.bump(...toL(x, z), r));
   const hw = inside.w / 2 - r,
     hd = inside.d / 2 - r;
   let [lx, lz] = toL(x, z);
@@ -2207,6 +2442,7 @@ function ward() {
     `<h3>Nón</h3><div class="chips">${part_('hat')}</div><h3>Màu nón</h3><div class="chips">${sw('c3')}</div>` +
     `<h3>Áo</h3><div class="chips">${part_('top')}</div><h3>Màu áo</h3><div class="chips">${sw('c1')}</div>` +
     `<h3>Phụ kiện</h3><div class="chips">${part_('acc')}</div><h3>Màu viền, khăn</h3><div class="chips">${sw('c2')}</div>` +
+    `<h3>Áo giáp</h3><div class="chips"><button class="${G.hg ? 'on' : ''}" data-w="gi:1">Hiện trên người</button><button class="${G.hg ? '' : 'on'}" data-w="gi:0">Ẩn đi (vẫn đỡ đòn)</button></div>` +
     '<p class="lead">Món có khóa thì may ở bàn chế tạo (phím C) bằng nguyên liệu tự nhiên.</p>';
   $('#ward').hidden = false;
 }
@@ -2214,7 +2450,8 @@ $('#wardL').onclick = (e) => {
   const b = e.target.closest('[data-w]');
   if (!b) return;
   const [key, v] = b.dataset.w.split(':');
-  G.look[key] = /^(c\d|hc|sk)$/.test(key) ? +v : v;
+  if (key == 'gi') (G.hg = +v), (G.look.gi = G.hg ? giapStr(G.gp) : '');
+  else G.look[key] = /^(c\d|hc|sk)$/.test(key) ? +v : v;
   rebuildHero();
   SFX.pet();
   const y = $('#ward>div').scrollTop;
@@ -2230,7 +2467,7 @@ let bagTab = 'all',
 function bagItems() {
   const L = [];
   for (const [k, m] of Object.entries(MATS)) if (G.res[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: m.n, c: G.res[k], info: m.from });
-  for (const [k, v] of Object.entries(G.prod)) if (v > 0) L.push({ g: 'food', k, ic: icOf(k), n: goods(k).n, c: v, info: `Bán ${goods(k).sell} xu một cái` });
+  for (const [k, v] of Object.entries(G.prod)) if (v > 0) L.push({ g: 'food', k, ic: icOf(k), n: goods(k).n, c: v, info: `Bán ${goods(k).sell} xu một cái${healOf(k) ? `. Ăn vào: +${healOf(k)} máu${feedOf(k) ? `, +${feedOf(k)} thức ăn` : ''}${drinkOf(k) ? `, +${drinkOf(k)} nước` : ''}` : ''}`, use: healOf(k) ? `<button data-e="${k}">Ăn</button>` : '' });
   for (const k of ['moi', 'phan']) if (G.seed[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: RNAME[k], c: G.seed[k], info: k == 'moi' ? 'Tự dùng khi thả câu' : 'Tự bón khi gieo hạt' });
   for (const [k, n] of sapL()) L.push({ g: 'mat', k: 'cay:' + k, ic: SAPS[k].ic, n: SAPS[k].n, c: n, info: 'Trồng xuống đất, khoảng 4 ngày là lớn', use: `<button data-c="${k}">Trồng</button>` });
   for (const [k, n] of Object.entries(G.furn)) if (n > 0) L.push({ g: 'furn', k, ic: IC[k], n: FURN[k].n, c: n, info: 'Nội thất: vào nhà, bấm B để bày' });
@@ -2254,11 +2491,11 @@ function bag() {
   const o = L.find((q) => q.k == bagSel);
   $('#bagInfo').innerHTML = o ? `${o.use || ''}<b>${o.n}</b> ×${o.c}<br>${o.info}` : L.length ? 'Chọn một ô để xem món đồ.' : 'Gùi đang trống. Chặt cây, đập đá, thu hoạch để có đồ.';
   $('#bagBar').innerHTML = ITEMS.map((t, i) => {
-    const c = i >= NT ? G.seed[t.k] || 0 : '';
-    return `<button class="slot bar ${i == sel ? 'on' : ''} ${i >= NT && !c ? 'zero' : ''}" data-b="${i}" title="${t.n}">${t.ic}<s>${i + 1}</s>${c !== '' ? `<i>${c}</i>` : ''}</button>`;
+    const c = isSeed(i) ? G.seed[t.k] || 0 : '';
+    return `<button class="slot bar ${i == sel ? 'on' : ''} ${isSeed(i) && !c ? 'zero' : ''}" data-b="${i}" title="${t.n}">${i == VK ? armIc(G.wk, G.arm[G.wk]) : i < NT ? toolIc(t.k, G.tool[t.k]) : t.ic}<s>${(i + 1) % 10}</s>${c !== '' ? `<i>${c}</i>` : ''}</button>`;
   }).join('');
   const sp = SPECIES[G.look.sp] || SPECIES.capy;
-  $('#bagMe').innerHTML = `${sp.human ? 'Bạn' : sp.n + ' của bạn'}<small>${G.coin} xu · ngày ${G.day} · ${Object.values(G.res).reduce((a, b) => a + b, 0)} nguyên liệu</small>`;
+  $('#bagMe').innerHTML = `${sp.human ? 'Bạn' : sp.n + ' của bạn'}<small>${G.coin} xu · ngày ${G.day} · ${Object.values(G.res).reduce((a, b) => a + b, 0)} nguyên liệu${G.sinh ? '' : ` · bầu ${G.bau}/${BAU}`}</small><small class="gear">${GIAPK.map((k) => `<i class="${G.gp[k] < 0 ? 'no' : ''}" title="${G.gp[k] < 0 ? 'Chưa có ' + GIAP[k].n.toLowerCase() : giapN(k, G.gp[k])}">${giapIc(k, G.gp[k])}</i>`).join('')}<b>${IC.mau}${Math.ceil(G.hp)}/${fight.maxHp()}</b><b>đỡ ${pct(G.gp)}%</b></small>`;
   $('#bag').hidden = false;
 }
 $('#bagTabs').onclick = (e) => {
@@ -2270,6 +2507,8 @@ $('#bagGrid').onclick = (e) => {
   if (b) ((bagSel = bagSel == b.dataset.s ? null : b.dataset.s), bag());
 };
 $('#bagInfo').onclick = (e) => {
+  const an = e.target.closest('[data-e]');
+  if (an) return fight.eat(an.dataset.e), bag();
   const b = e.target.closest('[data-c]');
   if (!b) return;
   $('#bag').hidden = true;
@@ -2332,6 +2571,8 @@ function talk(f) {
           ? 'Trời mưa thế này, ở nhà uống trà là nhất.'
           : r < 0.38 && night > 0.5
             ? 'Khuya rồi, về ngủ sớm nhé.'
+            : r > 0.72 && secret.hint()
+              ? secret.hint()
             : v.lines[floor(Math.random() * v.lines.length)];
   }
   if (g.talk != G.day) {
@@ -2403,12 +2644,38 @@ $('#nameI').onkeydown = (e) => {
   e.stopPropagation();
 };
 /* sổ tay */
+/** Sổ tay: quái vật, bộ lạc, đàn tế, rương bí mật. Chưa hạ lần nào thì chỉ ghi chỗ ở và lúc xuất hiện. */
+function warBook(sec) {
+  const K = Object.entries(QUAI),
+    card = (on, n, s, ic = '') => `<div class="card ${on ? '' : 'no'}">${on ? ic : ''}<b>${on ? n : '???'}</b><small>${s}</small></div>`;
+  return (
+    sec(
+      `Quái vật (đã gặp ${K.filter(([k, D]) => !D.boss && G.mob[k]).length}/${K.filter(([, D]) => !D.boss).length})`,
+      K.filter(([, D]) => !D.boss)
+        .map(([k, D]) => card(G.mob[k], D.n, `${D.khi ? `<i>${KHI[D.khi]}.</i> ` : ''}${D.o}.${G.mob[k] ? ` Hạ ${G.mob[k]} con. ${D.t}` : ''}`, IC.vk))
+        .join(''),
+    ) +
+    sec(
+      'Bộ lạc quái',
+      Object.entries(TOC)
+        .map(([k, T]) => card(G.vseen['@' + CAMPS.find((c) => c.k == k).n] || G.mob['@' + k], T.n, `Cấp ${T.lv}/5, ở ${T.o}.${G.mob['@' + k] ? ` Đánh tan ${G.mob['@' + k]} lần.` : ''} ${camps.active(k) ? `Hạ ${T.tt} để mở rương tù trưởng` : 'Trại đang vắng, vài hôm nữa họ về dựng lại'}`, IC.tinvat))
+        .join(''),
+    ) +
+    sec(
+      'Trùm gọi ở đàn tế',
+      Object.entries(DAN)
+        .map(([k, D]) => card(G.vseen['@' + D.n] || G.boss[k], QUAI[k].n, `${QUAI[k].o}${D.dem ? ', chỉ ban đêm' : ''}. Dâng ${needTxt(D.need)}.${G.boss[k] ? ` Đã hạ ${G.boss[k]} lần. ${QUAI[k].t}` : ' Hạ lần đầu thêm 10 máu tối đa'}`, IC.mau))
+        .join(''),
+    ) +
+    sec('Rương bí mật', `<div class="card">${IC.ruongbm}<b>Đã mở ${G.rg.n || 0}</b><small>Mỗi ngày vài chỗ khuất có rương, không mở thì hôm sau biến mất. Có cái chỉ hiện lúc đêm, lúc mưa. Hỏi chuyện dân làng để biết hướng</small></div>`)
+  );
+}
 function book() {
   const seen = (b) => G.seen[b],
     sec = (h, s) => `<h3>${h}</h3><div class="grid">${s}</div>`,
     nRec = Object.keys(RECIPES).filter(known).length;
   $('#bookL').innerHTML =
-    `<p class="lead">Đã tới ${seenN()}/9 vùng, tìm được ${kindsN()}/9 loại quà, câu được ${Object.keys(G.fishN).length}/${Object.keys(FISH).length} loại cá, biết ${nRec}/${Object.keys(RECIPES).length} công thức.</p>` +
+    `<p class="lead">Đã tới ${seenN()}/${BIOMES.length - 1} vùng, tìm được ${kindsN()}/${Object.keys(FORAGE).length} loại quà, câu được ${Object.keys(G.fishN).length}/${Object.keys(FISH).length} loại cá, biết ${nRec}/${Object.keys(RECIPES).length} công thức.</p>` +
     (Object.keys(G.job).length ? sec('Việc đang nhận giúp', favor.cards()) : '') +
     sec(
       'Dân làng',
@@ -2431,6 +2698,27 @@ function book() {
             `<div class="card ${G.found[k] ? '' : 'no'}">${G.found[k] ? IC[k] : ''}<b>${G.found[k] ? f.n : '???'}</b><small>${G.found[k] ? `Nhặt ${G.found[k]} lần, ${f.sell} xu` : 'Mọc ở ' + (seen(f.b) ? BIOMES[f.b].n : 'một vùng chưa tới')}</small></div>`,
         )
         .join(''),
+    ) +
+    sec(
+      'Quặng và đá quý',
+      Object.entries(ORES)
+        .map(([k, o]) => `<div class="card ${G.res[k] ? '' : 'no'}">${IC[k]}<b>${o.n}</b><small>${G.res[k] ? `Đang có ${G.res[k]}. ` : ''}${o.lv ? `Cần cuốc chim ${TIERS[o.lv].n}. ` : ''}${o.from}</small></div>`)
+        .join(''),
+    ) +
+    warBook(sec) +
+    sec(
+      'Hang, hầm mỏ, rương báu',
+      CAVEM.map((M) => `<div class="card ${cavS(M.k).seen ? '' : 'no'}">${cavS(M.k).seen ? IC.pha : ''}<b>${cavS(M.k).seen ? M.n : '???'}</b><small>${cavS(M.k).seen ? (cavS(M.k).ruong ? 'Đã mở rương' : 'Còn một cái rương') : 'Ở ' + (BIOMES[biomeAt(M.x, M.z)] || BIOMES[0]).n}</small></div>`).join('') +
+        `<div class="card">${IC.kvang}<b>Rương báu</b><small>Đã mở ${Object.keys(G.loot).length}/${LOOT.length} rương giấu ngoài trời và dưới biển</small></div>`,
+    ) +
+    sec(
+      'Bạn dưới biển',
+      Object.entries(SEAN)
+        .map(([k, [n, at]]) => {
+          const on = k == 'tl' ? G.tl.n > 0 : !!G.ban[k];
+          return `<div class="card ${on ? '' : 'no'}">${on ? (k == 'tl' ? IC.vaytl : IC.rua) : ''}<b>${on ? n : '???'}</b><small>${k == 'tl' && on ? (G.tl.n >= 3 ? 'Bạn thân của Vực Thẳm' : `Đã tặng ngọc ${G.tl.n}/3 lần`) : at}</small></div>`;
+        })
+        .join('') + (G.lac.on ? `<div class="card">${IC.lac}<b>Chim Lạc</b><small>Bấm G để gọi</small></div>` : `<div class="card no"><b>???</b><small>Ai đánh trống đồng ngoài đảo thì chim thần bay tới</small></div>`),
     ) +
     sec(
       'Cá',
@@ -2457,7 +2745,7 @@ $('#bookL').onclick = (e) => {
 };
 
 /* ---------- bản đồ: sương mù che chỗ chưa đi tới ---------- */
-const FOGN = 60,
+const FOGN = 66, // bản lưu cũ ghi 60 x 60 ô 12 m của thung lũng: đổi sang ở oldVis
   FC = (2 * HALF) / FOGN;
 let vis = new Array(FOGN * FOGN).fill(0);
 const fogC = document.createElement('canvas');
@@ -2481,15 +2769,22 @@ function fogReset() {
   fgx.globalCompositeOperation = 'destination-out';
   vis.forEach((v, i) => v && hole(i));
 }
+/** Bản lưu cũ: 60 x 60 ô 12 m của riêng thung lũng, đổi sang lưới 24 m của bản đồ rộng. */
+function oldVis(s) {
+  const v = new Array(FOGN * FOGN).fill(0),
+    o = (HALF - IN) / FC;
+  for (let j = 0; j < 60; j++) for (let i = 0; i < 60; i++) if (s[j * 60 + i] == '1') v[(o + (j >> 1)) * FOGN + o + (i >> 1)] = 1;
+  return v;
+}
 function reveal(x, z) {
   const ci = floor((x + HALF) / FC),
     cj = floor((z + HALF) / FC);
-  // ô sương rộng 2·HALF/FOGN (24 m): mở quanh người chơi chừng 70 m
-  for (let a = -3; a <= 3; a++)
-    for (let b = -3; b <= 3; b++) {
+  // ô sương rộng 2·HALF/FOGN (24 m): mở quanh người chơi chừng 60 m
+  for (let a = -2; a <= 2; a++)
+    for (let b = -2; b <= 2; b++) {
       const i = ci + a,
         j = cj + b;
-      if (a * a + b * b > 10 || i < 0 || j < 0 || i >= FOGN || j >= FOGN) continue;
+      if (a * a + b * b > 5 || i < 0 || j < 0 || i >= FOGN || j >= FOGN) continue;
       const k = j * FOGN + i;
       if (!vis[k]) {
         vis[k] = 1;
@@ -2525,6 +2820,22 @@ function pin(g, x, y, c, s = 5) {
   g.strokeStyle = '#fff';
   g.stroke();
 }
+/** Chỗ có tên riêng ngoài các vùng và làng: hiện trên nhãn khi tới gần (r) và trên bản đồ khi đã đi qua. */
+const NAMED = [
+  { n: 'Cầu tàu', x: SPOTS.cautau.x + 19, z: SPOTS.cautau.z, r: 24 },
+  { n: 'Hải đăng', x: SPOTS.haidang.x, z: SPOTS.haidang.z, r: 14 },
+  { n: 'Tháp cổ', x: SPOTS.thap.x, z: SPOTS.thap.z, r: 24 },
+  ...ISLES.filter((I) => I.r > 12).map((I) => ({ n: I.n, x: I.x, z: I.z, r: I.r + 8 })),
+  { n: 'Bộ xương khổng lồ', x: SPOTS.xuong.x, z: SPOTS.xuong.z, r: 18 },
+  { n: 'Trại trên băng', x: SPOTS.trai.x, z: SPOTS.trai.z, r: 12 },
+  { n: 'Tàu đắm', x: SPOTS.tau.x, z: SPOTS.tau.z, r: 20 },
+  { n: 'Hố Xanh', x: SPOTS.thanh.x, z: SPOTS.thanh.z, r: 30 },
+  { n: 'Cây Mẹ', x: -664, z: 72, r: 22 },
+  ...CAMPS,
+  ...ALTARS,
+  { n: 'Vực Thẳm', x: TRENCH[2][0], z: TRENCH[2][1], r: 0, vuc: 1 },
+];
+const namedAt = (x, z) => NAMED.find((q) => hypot(x - q.x, z - q.z) < q.r) || (biomeAt(x, z) >= B.san && travel.trenchD(x, z) < 22 ? NAMED[NAMED.length - 1] : null);
 const marks = () => [
   [HOUSE[0], HOUSE[1], '#e2502e'],
   [SHOP[0], SHOP[1], '#ffc94a'],
@@ -2535,7 +2846,9 @@ const marks = () => [
       return [i * T, j * T, t.t == 'tent' ? '#fff3d9' : '#ff8a3c'];
     }),
   ...G.st.map((d) => [d.x, d.z, '#d08a4a']), // nhà tự ghép
-  ...(G.cave.seen ? [[MOUTH.x, MOUTH.z, '#48d0dc']] : []), // hang pha lê
+  ...CAVEM.filter((M) => cavS(M.k).seen).map((M) => [M.x, M.z, '#48d0dc']), // hang, mỏ đã tìm ra
+  ...CAMPS.filter((c) => G.vseen['@' + c.n] && camps.active(c.k) && G.quai != 2).map((c) => [c.x, c.z, '#c03028']), // trại bộ lạc còn quân
+  ...(G.boat && !me.boat ? [[G.boat.x, G.boat.z, '#b5482e']] : []), // thuyền đang đậu
   ...(market.live() ? [[MARKET.x, MARKET.z, '#f07aa8']] : []), // chợ phiên đang họp
   ...favor.targets().map((id) => folk.find((f) => f.v.id == id)).map((f) => [f.x, f.z, '#4fae5a']), // người đang đợi mình
   ...coop.homes(), // nhà của bạn chơi cùng, màu áo của từng người
@@ -2669,7 +2982,9 @@ function drawBig() {
   }
   for (const [on, t, p, c] of [
     [market.live(), 'Chợ phiên', MARKET, '#ffd0e4'],
-    [G.cave.seen, 'Hang Pha Lê', MOUTH, '#bdf6fa'],
+    ...CAVEM.map((M) => [cavS(M.k).seen, M.n, M, '#bdf6fa']),
+    [G.boat && !me.boat, 'Thuyền', G.boat, '#ffd2c2'],
+    ...NAMED.map((q) => [mz >= 1.4 && G.vseen['@' + q.n], q.n, q, '#fff3d9']),
   ])
     if (on) {
       bctx.lineWidth = S * 0.007;
@@ -2771,6 +3086,10 @@ const nearFire = (r) => {
   const f = fires.find((f) => near(f.x, f.z, r));
   return f && { x: f.x, z: f.z };
 };
+/** Mực nước ở (x, z): hồ trên cao có mực riêng, còn lại là WL. */
+const wlAt = (x, z) => poolAt(x, z)?.ws ?? WL;
+/** Độ sâu nước dưới chân ở (x, z); đứng trên cầu tàu, sàn đá thì không có nước. */
+const depAt = (x, z) => (deckAt(x, z) != null ? -1 : wlAt(x, z) - H(x, z));
 const inPond = (x, z) => hypot(x - POND[0], z - POND[1]) < PR - 0.4;
 /** Chỗ thả phao: mặt nước trước mặt, cách 1.8 đến 3.2 m. */
 function castSpot() {
@@ -2785,7 +3104,37 @@ function castSpot() {
   return null;
 }
 function ctx() {
+  return ctxNuoc(inside || !travel ? ctx0() : travel.shore(ctx0()));
+}
+const WELLS = VILLAGES.flatMap((V) => (V.items || []).filter((q) => q.t == 'well'));
+/** Nước trong tầm với: 1 nước ngọt uống được, -1 nước biển, 0 không có. */
+function waterNear() {
+  const fx = me.x + sin(me.ry) * 0.9,
+    fz = me.z + cos(me.ry) * 0.9;
+  if (inside) {
+    if (!inside.cave || !cav.LAKE || cav.LAKE.lava) return 0;
+    const [px, pz] = toL(me.x, me.z);
+    return hypot(cav.LAKE.x - px, cav.LAKE.z - pz) < cav.LAKE.r + 1 ? 1 : 0;
+  }
+  if (away()) return travel.boat() && me.boat && isSea(me.x, me.z) ? -1 : 0;
+  if (WELLS.some((q) => hypot(me.x - q.x, me.z - q.z) < 2.4)) return 1;
+  const b = target && buildAt(target);
+  if (b && b.b == 'gieng') return 1;
+  if (me.on) return 0;
+  if (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12) return 1;
+  return me.swim || WL - H(fx, fz) > 0.12 ? (isSea(fx, fz) ? -1 : 1) : 0;
+}
+/** Đứng cạnh nước ngọt mà đang khát thì thêm việc Uống nước: E khi rảnh, F khi E đã có việc khác. */
+function ctxNuoc(c) {
+  if (!needs || !needs.on() || build || ghep || furnish || held || me.fish || me.ride || (c && c.alt)) return c;
+  const L = needs.lack('uong');
+  if (L < (c && c.f != fillWater ? 40 : 6) || waterNear() != 1) return c;
+  const u = { n: 'Uống nước', f: needs.drink };
+  return !c || (c.f == fillWater && G.water >= wmax()) ? u : { ...c, alt: u };
+}
+function ctx0() {
   if (inside) return inside.cave ? ctxCave() : ctxIn();
+  if (away()) return travel.ctx(sel >= 0 ? ITEMS[sel].k : null);
   if (me.up) return null; // trên hiên, bậc thang nhà sàn: không cuốc, không xây
   if (ghep) return ctxGhep();
   if (furnish) {
@@ -2807,6 +3156,8 @@ function ctx() {
   if (me.fish)
     return me.fish.ph == 'bite' ? { n: 'Giật cần!', f: reel } : { n: 'Thu cần', f: stopFish };
   if (held) return { n: 'Đặt ' + held.n + ' xuống', f: drop, alt: { n: 'Đặt xuống', f: drop } };
+  const near1 = travel && travel.first();
+  if (near1) return near1;
   if (me.swim) return null;
 
   // dân làng
@@ -2852,12 +3203,15 @@ function ctx() {
     return { n: (fo.k == 'set' ? 'Đào ' : fo.k == 'quang' ? 'Đập ' : fo.k == 'soi' ? 'Cắt ' : 'Lấy ') + m.n.toLowerCase(), f: () => gather(fo) };
   }
   if (fo) return { n: 'Nhặt ' + FORAGE[fo.k].n.toLowerCase(), f: () => gather(fo) };
+  const wc = secret && (secret.ctx(fx, fz) || (!yard && camps.ctx(fx, fz)));
+  if (wc) return wc;
   // công trình trước mặt
   const bt = target && buildAt(target);
   if (bt && it != 'axe') {
     if (bt.b == 'lo') return { n: 'Nướng bánh', f: () => cook('oven') };
-    if (bt.b == 'gieng') return { n: G.water < WMAX ? 'Múc nước giếng' : 'Giếng nước', f: fillWater };
+    if (bt.b == 'gieng') return { n: G.water < wmax() ? 'Múc nước giếng' : 'Giếng nước', f: fillWater };
     if (bt.b == 'ban') return { n: 'Chế tạo', f: craft };
+    if (bt.b == 'loluyen') return { n: 'Luyện quặng', f: () => cook('smelt') };
     if (bt.b == 'tent') return { n: 'Ngủ trong lều', f: () => sleep(tileNear('tent', 2.5)) };
     if (yard && (bt.b == 'chuong' || bt.b == 'trai')) return { n: BUILD[bt.b].n + ' của ' + yard.n, f: SFX.no };
     if (bt.b == 'chuong' || bt.b == 'trai') {
@@ -2873,7 +3227,7 @@ function ctx() {
     const s = castSpot();
     return s ? { n: 'Thả câu', f: () => castLine(s) } : { n: 'Đứng sát mép nước để câu', f: SFX.no };
   }
-  if (G.water < WMAX && it && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
+  if (G.water < wmax() && it && it != 'axe' && it != 'pick' && (hypot(me.x - POND[0], me.z - POND[1]) < PR + 1.9 || WL - H(fx, fz) > 0.12 || (pondAt(fx, fz) ?? -99) - H(fx, fz) > 0.12)) return { n: 'Múc nước', f: fillWater };
   const k = target,
     t = land()[k];
   if (!k || hushed.has(k)) return null;
@@ -2912,12 +3266,17 @@ function ctx() {
           tile: 1,
           f: () =>
             swing(() => {
-              G.water--;
-              t.w = 45;
-              draw(k);
+              for (const q of wideTiles(k, 'can')) {
+                const o = land()[q];
+                if (!o || o.t != 'soil' || G.water < 1 || (q != k && o.w > 30)) continue;
+                const [a, b] = q.split(',').map((v) => v * T);
+                G.water--;
+                o.w = 45;
+                draw(q);
+                burst(a, H(a, b) + 0.8, b, ['#9edcf5', '#6cc4ea'], 14, 1.4, 1.2);
+                bump('water');
+              }
               SFX.water();
-              burst(x, y + 0.8, z, ['#9edcf5', '#6cc4ea'], 14, 1.4, 1.2);
-              bump('water');
             }),
         }
       : { n: 'Hết nước, ra ao hay hồ múc', tile: 1, f: SFX.no };
@@ -2943,11 +3302,15 @@ function ctx() {
         tile: 1,
         f: () =>
           swing(() => {
-            G.tiles[k] = { t: 'soil', w: G.wx && G.sea != 3 ? 20 : 0 };
-            draw(k);
+            for (const q of wideTiles(k, 'hoe')) {
+              if (G.tiles[q] || !free(q)) continue;
+              const [a, b] = q.split(',').map((v) => v * T);
+              G.tiles[q] = { t: 'soil', w: G.wx && G.sea != 3 ? 20 : 0 };
+              draw(q);
+              burst(a, H(a, b) + 0.2, b, ['#7a4526', '#a5683a'], 12);
+              bump('till');
+            }
             SFX.dig();
-            burst(x, y + 0.2, z, ['#7a4526', '#a5683a'], 12);
-            bump('till');
           }),
       };
     if (t && t.t == 'soil') {
@@ -3044,7 +3407,11 @@ function ctx() {
     };
     if (t && t.t == 'rock') return hitRock('tile:' + k, 'Đập đá', 1, () => smashTile(k), x, z);
     const s = nearSolid(fx, fz, 0.8, ['rock']);
-    if (s) return hitRock(s.id, 'Đập tảng đá', 0, () => smashRock(s), s.x, s.z);
+    if (s) {
+      const o = ORES[oreOf(s.sp)];
+      if (o && G.tool.pick < o.lv) return tooSoft(o.n.toLowerCase(), o.lv);
+      return hitRock(s.id, o ? 'Đập ' + o.n.toLowerCase() : 'Đập tảng đá', 0, () => smashRock(s), s.x, s.z);
+    }
     return null;
   }
   if (CROPS[it]) {
@@ -3071,6 +3438,16 @@ function ctx() {
     return null;
   }
   return null;
+}
+/** Các ô một lần cuốc hoặc tưới phủ tới, tính từ ô k ra phía trước mặt, nhiều ít theo bậc dụng cụ. */
+function wideTiles(k, tool) {
+  const n = TIERS[G.tool[tool]].area,
+    [i, j] = k.split(',').map(Number),
+    fx = Math.round(sin(me.ry)),
+    fz = fx ? 0 : cos(me.ry) < 0 ? -1 : 1, // hướng chính trước mặt
+    at = (a, s) => i + fx * a + fz * s + ',' + (j + fz * a + fx * s);
+  // [xa thêm, lệch ngang]: 1 ô; 2 ô dọc; 3 ô ngang; rồi 2 và 3 hàng
+  return [[0, 0], [1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [2, 0], [2, 1], [2, -1]].filter((_, q) => (n == 3 ? q != 1 && q < 4 : q < n)).map(([a, s]) => at(a, s));
 }
 /** Trong vườn của bạn: xem, tưới giúp, không cuốc, không hái. */
 function ctxYard(k, t, it, x, y, z) {
@@ -3103,9 +3480,10 @@ const rotB = () => {
   lastCtx = '';
 };
 function fillWater() {
-  if (G.water >= WMAX) return SFX.no();
+  if (G.water >= wmax()) return SFX.no();
   swing(() => {
-    G.water = WMAX;
+    G.water = wmax();
+    needs.refill();
     SFX.water();
     say('Đầy bình');
     ui();
@@ -3151,7 +3529,8 @@ function setMode(a, m) {
 const clock = () => Math.round((G.day + G.h / 24) * 100) / 100;
 /** Chặt cây hoặc đập đá ngoài hoang dã: đá vài ngày sau có lại, cây mọc lại dần từ gốc. quiet: cây đổ đã có hiệu ứng riêng. */
 function take(s, n, res, quiet) {
-  G.cut[s.id] = res == 'da' ? G.day : clock();
+  const ore = ORES[res]; // đá, quặng: mọc lại sau vài ngày
+  G.cut[s.id] = res == 'da' || ore ? G.day : clock();
   cut.add(s.id);
   young.delete(s.id);
   unsow(s.id);
@@ -3159,11 +3538,11 @@ function take(s, n, res, quiet) {
   G.res[res] += n;
   if (!quiet) SFX.chop();
   const y = H(s.x, s.z),
-    wood = res != 'da';
+    wood = res != 'da' && !ore;
   let extra = '';
   // đá ở núi tuyết và đồi cát đôi khi lẫn quặng sắt
   const b = biomeAt(s.x, s.z);
-  if (!wood && (b == B.snow || b == B.desert) && Math.random() < 0.35) {
+  if (!wood && !ore && (b == B.snow || b == B.desert) && Math.random() < 0.35) {
     G.res.quang++;
     extra = ', +1 quặng';
   }
@@ -3172,6 +3551,10 @@ function take(s, n, res, quiet) {
   if (!quiet) burst(s.x, y + (wood ? 1.6 : 0.6), s.z, res == 'tre' ? ['#8fb04a', '#6bae49'] : wood ? ['#c98b50', '#6bae49', '#8a5530'] : ['#a9a49b', '#8f8b86'], 16, 3);
   float(s.x, y + 1.6, s.z, `+${n} ${MATS[res].n.toLowerCase()}${extra}`);
   bump(wood ? 'chop' : 'mine');
+  if (ore) {
+    G.res.da++;
+    bump('ore');
+  }
   ui();
 }
 
@@ -3185,9 +3568,9 @@ function getSap(k) {
 
 /* ---------- chặt cây: nhiều nhát, vết rìu lớn dần, cây đổ rồi chìm dần vào đất, còn lại gốc ---------- */
 // số nhát theo loài: gỗ thân to chắc thì lâu, tre và cọ thân xốp thì nhanh
-const NEED = { broad: 5, maple: 5, willow: 5, birch: 4, pine: 4, spine: 4, palm: 3, bamboo: 3 },
+const NEED = { broad: 5, maple: 5, willow: 5, birch: 4, pine: 4, spine: 4, palm: 3, bamboo: 3, sao: 8 },
   // ngọn cây theo toạ độ gốc: [độ cao tâm tán, bán kính tán], để biết đổ nghiêng tới đâu thì tán chạm đất
-  CROWN = { broad: [3.9, 1.5], maple: [3.9, 1.5], birch: [4.6, 0.95], willow: [3, 1.6], pine: [3.6, 1.9], spine: [3.6, 1.9], palm: [5.6, 1.4], bamboo: [7, 0.9] };
+  CROWN = { broad: [3.9, 1.5], maple: [3.9, 1.5], birch: [4.6, 0.95], willow: [3, 1.6], pine: [3.6, 1.9], spine: [3.6, 1.9], palm: [5.6, 1.4], bamboo: [7, 0.9], sao: [12.6, 2.9] };
 const chops = new Map(), // id → cây đang chặt dở
   falls = [], // cây đang đổ, đang nằm, đang chìm
   AX = V();
@@ -3214,7 +3597,7 @@ function chopTree(s) {
     treeHeld.add(s.id);
     floraDirty();
     // vết rìu khắc ở phía người chặt lần đầu, các nhát sau khoét sâu thêm chỗ đó
-    c = { s, p, n: 0, need: chopNeed(s.sp, p.p.sc), a: atan2(me.x - s.x, me.z - s.z), t: 0, w: 0, wa: 0 };
+    c = { s, p, n: 0, need: hitsOf('axe', chopNeed(s.sp, p.p.sc)), a: atan2(me.x - s.x, me.z - s.z), t: 0, w: 0, wa: 0 };
     chops.set(s.id, c);
   }
   c.n++;
@@ -3237,7 +3620,7 @@ function fell(c) {
     q = p.p;
   chops.delete(s.id);
   p.fell();
-  take(s, 3, s.kind == 'bamboo' ? 'tre' : 'go', 1);
+  take(s, (s.sp == 'sao' ? 8 : 3) + plus('axe', 2), s.kind == 'bamboo' ? 'tre' : 'go', 1);
   treeHeld.delete(s.id);
   const a = atan2(s.x - me.x, s.z - me.z),
     [ch, cr] = CROWN[s.sp] || [4, 1.3],
@@ -3302,7 +3685,7 @@ function digStump(s) {
     if (!d) return;
     treeHeld.add(s.id);
     floraDirty();
-    c = { s, d, n: 0, need: s.kind == 'bamboo' ? 2 : d.p.sc > 1.3 ? 4 : 3, t: 0, w: 0, a: 0 };
+    c = { s, d, n: 0, need: hitsOf('hoe', s.kind == 'bamboo' ? 2 : d.p.sc > 1.3 ? 4 : 3), t: 0, w: 0, a: 0 };
     digs.set(s.id, c);
   }
   c.n++;
@@ -3356,7 +3739,7 @@ const STONE = ['#a9a49b', '#8f8b86', '#d6d0c4'];
 /** Số nhát để vỡ một hòn đá cỡ sc: đá nhỏ trong vườn 3 nhát, tảng lớn tới 5. */
 const smashNeed = (sc) => (sc < 0.75 ? 3 : sc < 1.05 ? 4 : 5);
 /** Một nhát cuốc vào hòn đá c: nứt thêm, đá rung, vụn đá bắn ra; đủ nhát thì vỡ, trả về true. */
-function smashHit(c) {
+function smashHit(c, O) {
   c.n++;
   c.t = 0;
   c.w = 1;
@@ -3364,7 +3747,8 @@ function smashHit(c) {
   if (c.n < c.need) c.r.hit(dir, c.n, c.need);
   SFX.stone();
   const h = c.r.hitW;
-  burst(h.x, h.y, h.z, STONE, c.n < c.need ? 7 : 4, 1.8, 1.4);
+  burst(h.x, h.y, h.z, O ? [...O.c, STONE[0]] : STONE, c.n < c.need ? 7 : 4, 1.8, 1.4);
+  if (O && O.gem) SFX.chime(c.n);
   if (c.n < c.need) return false;
   smash.delete(c.id);
   c.r.shatter();
@@ -3378,14 +3762,15 @@ function smashRock(s) {
   if (!c) {
     const src = solidSrc(s.id);
     if (!src) return take(s, 3, 'da');
-    c = { id: s.id, x: s.x, z: s.z, r: cracker(src.g, src.m), n: 0, need: smashNeed(src.p.sc), t: 0, w: 0, heal: () => (treeHeld.delete(s.id), floraDirty()) };
+    c = { id: s.id, x: s.x, z: s.z, r: cracker(src.g, src.m), n: 0, need: hitsOf('pick', smashNeed(src.p.sc) + (oreOf(s.sp) ? 1 : 0)), t: 0, w: 0, heal: () => (treeHeld.delete(s.id), floraDirty()) };
     scene.add(c.r.root);
     treeHeld.add(s.id);
     floraDirty();
     smash.set(s.id, c);
   }
-  if (smashHit(c)) {
-    take(s, 3, 'da', 1);
+  if (smashHit(c, ORES[oreOf(s.sp)])) {
+    const o = oreOf(s.sp);
+    o ? take(s, (ORES[o].gem ? 1 : 2 + (Math.random() < 0.4 ? 1 : 0)) + plus('pick', 1), o, 1) : take(s, 3 + plus('pick', 2), 'da', 1);
     treeHeld.delete(s.id);
   }
 }
@@ -3397,7 +3782,7 @@ function smashTile(k) {
       m = g && g.children[0];
     if (!m || !m.geometry) return;
     g.updateMatrixWorld(true);
-    c = { id, x: g.position.x, z: g.position.z, r: cracker(m.geometry, m.matrixWorld.clone()), n: 0, need: 3, t: 0, w: 0, heal: () => tiles.get(k) === g && (g.visible = !hushed.has(k)) };
+    c = { id, x: g.position.x, z: g.position.z, r: cracker(m.geometry, m.matrixWorld.clone()), n: 0, need: hitsOf('pick', 3), t: 0, w: 0, heal: () => tiles.get(k) === g && (g.visible = !hushed.has(k)) };
     scene.add(c.r.root);
     g.visible = false;
     smash.set(id, c);
@@ -3405,8 +3790,9 @@ function smashTile(k) {
   if (smashHit(c)) {
     delete G.tiles[k];
     redraw(k);
-    G.res.da += 2;
-    float(c.x, H(c.x, c.z) + 1, c.z, '+2 đá');
+    const n = 2 + plus('pick', 1);
+    G.res.da += n;
+    float(c.x, H(c.x, c.z) + 1, c.z, `+${n} đá`);
     bump('mine');
     ui();
   }
@@ -3520,7 +3906,7 @@ function castLine(s) {
   me.act = { t: 0, f() {} };
   const bait = G.seed.moi > 0;
   if (bait) G.seed.moi--;
-  me.fish = { ph: 'cast', t: 0, ...s, wait: rr(2.2, 6.5) * (bait ? 0.5 : 1), bait };
+  me.fish = { ph: 'cast', t: 0, ...s, wait: rr(2.2, 6.5) * (bait ? 0.5 : 1) * TIERS[G.tool.rod].fish, bait };
   SFX.water();
   if (bait) say('Móc mồi');
 }
@@ -3540,7 +3926,7 @@ function fishWeight(k, v, area) {
 function reel() {
   const f = me.fish,
     L = Object.entries(FISH)
-      .map(([q, v]) => [q, fishWeight(q, v, f.area) * (f.bait && v.w < 2 ? 3 : 1)])
+      .map(([q, v]) => [q, fishWeight(q, v, f.area) * (f.bait && v.w < 2 ? 3 : 1) * (v.w < 2 ? 1 + G.tool.rod * 0.4 : 1)])
       .filter(([, w]) => w > 0),
     tot = L.reduce((s, [, w]) => s + w, 0);
   let r = Math.random() * tot,
@@ -3561,8 +3947,31 @@ function reel() {
   bump('fish');
 }
 const swing = (f) => {
-  if (!me.act) me.act = { t: 0, f };
+  const k = sel >= 0 && G.tool[ITEMS[sel].k];
+  if (me.act) return;
+  // cuốc, chặt, đập tốn chút sức; mệt thì vung chậm lại
+  const nang = sel >= 0 && ['hoe', 'axe', 'pick'].includes(ITEMS[sel].k);
+  me.act = { t: 0, f, spd: (k ? TIERS[k].spd : 1) * (nang && needs.tired() ? 1.5 : 1) };
+  if (nang) needs.spend(1.6, 0.5);
 };
+/* ---------- bậc dụng cụ: gỗ, đồng, sắt, bạc, vàng, kim cương ---------- */
+/** Số nhát cần khi dùng dụng cụ k cho việc vốn mất n nhát bằng đồ gỗ. */
+const hitsOf = (k, n) => max(1, Math.ceil(n * TIERS[G.tool[k]].hit - 0.15));
+/** Số đồ được thêm nhờ dụng cụ xịn: tối đa n. */
+const plus = (k, n) => (Math.random() < TIERS[G.tool[k]].more ? n : 0);
+const tooSoft = (nm, lv) => ({ n: `${nm[0].toUpperCase() + nm.slice(1)} cứng quá, cần cuốc chim ${TIERS[lv].n}`, f: () => SFX.no() });
+/** Đồ trong rương: o = { coin, gift hoặc res, furn }. */
+function prize(title, o) {
+  const L = [];
+  if (o.coin) (G.coin += o.coin), L.push(`+${o.coin} xu`);
+  if (o.furn) (G.furn[o.furn] = (G.furn[o.furn] || 0) + 1), L.push('1 ' + FURN[o.furn].n.toLowerCase());
+  const R0 = o.gift || o.res || {};
+  for (const k in R0) (G.res[k] = (G.res[k] || 0) + R0[k]), L.push(`${R0[k]} ${MATS[k].n.toLowerCase()}`);
+  if (o.gear) L.unshift(o.gear.n);
+  SFX.big();
+  toast(title, L.join(', '), o.gear ? o.gear.ic : IC.f_ruong);
+  ui();
+}
 function pet(a) {
   me.act = { t: 0, pet: 1, f() {} };
   me.ry = atan2(a.x - me.x, a.z - me.z);
@@ -3655,6 +4064,8 @@ function sleep(tent) {
   setTimeout(() => {
     G.h = 6.4;
     nextDay();
+    fight.rest();
+    needs.slept();
     for (const k in G.tiles) {
       const t = G.tiles[k];
       if (t.c && t.w > 0) {
@@ -3710,18 +4121,29 @@ function nextDay() {
 }
 const act = () => {
   if (!playing || modal() || sleeping || (me.act && !me.fish)) return;
+  if (foeFirst()) {
+    if (sel != VK) pick(VK); // đang cầm dụng cụ mà quái tới sát trước mặt: tự rút vũ khí
+    return fight.attack();
+  }
   const c = ctx();
-  c ? c.f() : 0;
+  if (c) c.f();
+  else if (sel == VK) fight.attack();
 };
+/** Có quái đáng đánh ngay không: cầm vũ khí thì quái đang đuổi mình ở gần, cầm thứ khác thì quái đứng sát trước mặt. */
+function foeFirst() {
+  if (!fight || G.quai == 2 || away() || me.swim || build || ghep || furnish || held || yard || (inside && !inside.cave)) return false;
+  return sel == VK ? fight.hot(G.wk == 'cung' ? 20 : 6.5) || fight.front(3.2) : fight.front(2.6, true);
+}
 /** Nhảy: chỉ khi đang đứng trên đất, không cưỡi, không ngồi, không bơi, không câu. */
 function jump() {
-  if (!playing || modal() || sleeping || me.jy > 0 || me.ride || me.sit || me.swim || me.fish || held) return;
+  if (!playing || modal() || sleeping || me.roll || me.jy > 0 || me.ride || me.sit || me.swim || me.fish || held || away()) return;
   me.jv = 5.4;
   me.jy = 0.001;
+  needs.spend(4);
   SFX.jump();
 }
 const ride = () => {
-  if (!playing || modal() || me.act || me.sit) return;
+  if (!playing || modal() || me.act || me.sit || away()) return;
   if (me.ride) return dismount();
   if (near(bufA.x, bufA.z, 2.3)) {
     me.ride = true;
@@ -3741,8 +4163,9 @@ const ren = () => {
   if (!playing || modal() || sleeping) return;
   if (build || ghep) return rotB();
   if (furnish) return rotF();
-  const c = ctx();
+  const c = foeFirst() ? null : ctx();
   if (c && c.ren) rename(c.ren);
+  else if (sel == VK) fight.swap();
 };
 
 /* ---------- điều khiển ---------- */
@@ -3825,9 +4248,14 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     bag();
   }
-  if (/^Digit[1-9]$/.test(e.code)) choose(+e.code[5] - 1);
-  // Q, ] chuyển ô trước, ô sau; đang tay không thì Q lấy ô cuối, ] lấy ô đầu
-  if (e.code == 'BracketLeft' || e.code == 'KeyQ') pick(sel < 0 ? -1 : sel - 1);
+  if (/^Digit\d$/.test(e.code)) choose((+e.code[5] + 9) % 10);
+  if (e.code == 'KeyH') fight.eat();
+  if (e.code == 'KeyN') needs.drink();
+  if (e.code == 'KeyQ' && (away() || me.swim)) return travel.canDive() && travel.dive(); // dưới nước, trên lưng chim: Q là xuống
+  if (e.code == 'KeyG') travel.call();
+  if (e.code == 'KeyQ') fight.roll(); // trên bờ: Q là né
+  // [ ] chuyển ô trước, ô sau
+  if (e.code == 'BracketLeft') pick(sel < 0 ? -1 : sel - 1);
   if (e.code == 'BracketRight') pick(sel < 0 ? 0 : sel + 1);
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -3896,6 +4324,9 @@ cv.addEventListener(
       x /= l;
       y /= l;
     }
+    // kéo ngón tay hẳn ra ngoài vòng là chạy
+    keys.Run = l > 1.75 ? 1 : 0;
+    s.classList.toggle('run', !!keys.Run);
     joy = [x, y];
     n.style.transform = `translate(${x * 34}px,${y * 34}px)`;
   };
@@ -3910,11 +4341,39 @@ cv.addEventListener(
   s.onpointerup = s.onpointercancel = () => {
     id = null;
     joy = [0, 0];
+    keys.Run = 0;
+    s.classList.remove('run');
     n.style.transform = '';
   };
 }
-$('#act').onclick = act;
+// nút Làm: giữ thì đánh liên tục; đang đánh nhau thì ăn ngay lúc chạm, khỏi đợi nhấc tay
+let hitNow = false;
+$('#act').addEventListener('pointerdown', (e) => {
+  $('#act').setPointerCapture(e.pointerId);
+  keys.Act = 1;
+  if ((hitNow = playing && !modal() && foeFirst())) act();
+});
+for (const t of ['pointerup', 'pointercancel']) $('#act').addEventListener(t, () => (keys.Act = 0));
+$('#act').onclick = () => (hitNow ? (hitNow = false) : act());
+const ifGo = (f) => () => playing && !modal() && !sleeping && f();
+$('#ne').onclick = ifGo(() => fight.roll());
+$('#an').onclick = ifGo(() => fight.eat());
+$('#doi').onclick = ifGo(() => fight.swap());
+// chạm thanh thức ăn để ăn, chạm thanh nước để uống
+$('#v_an').onclick = ifGo(() => fight.eat());
+$('#v_uong').onclick = ifGo(() => needs.drink());
 $('#jump').onclick = jump;
+// nút giữ: lên, xuống khi lặn và khi bay
+for (const [id, k] of [['#jump', 'Up'], ['#down', 'Down']]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => {
+    b.setPointerCapture(e.pointerId);
+    keys[k] = 1;
+    if (k == 'Down' && travel.canDive()) travel.dive();
+  });
+  for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => (keys[k] = 0));
+}
+$('#bLac').onclick = () => travel.call();
 $('#ride').onclick = alt;
 $('#buildTip').onclick = () => (furnish ? endFurn() : build || ghep ? endBuild() : yard && visit(null));
 // điện thoại: các nút gom vào một menu, bấm nút nào thì menu tự đóng
@@ -4061,6 +4520,9 @@ function stiltY() {
   return max(0, DECK - i * 0.24);
 }
 /** by: { x, z, y } chỗ đứng cũ và độ cao bàn chân, cho ai lên được nhà tự ghép (người chơi đi bộ, thú cưng). */
+let hotT = -9;
+/** Chỗ dung nham: 0 là an toàn, càng lớn càng sát. Chỉ chặn bước đi vào, đang lỡ ở trong thì đi ra được. */
+const hotAt = (x, z) => (inCrater(x, z) ? VOL.rim - hypot(x - VOL.x, z - VOL.z) : max(0, 3.2 - lavaD(x, z)));
 const bump2 = (x, z, r, hop, pl, by) => {
   if (abs(x - HOUSE[0]) < 8 && abs(z - HOUSE[1]) < 9) [x, z] = stiltCol(x, z, r, pl);
   if (pl && me.up) return [x, z];
@@ -4080,6 +4542,7 @@ const bump2 = (x, z, r, hop, pl, by) => {
   }
   [x, z] = pushOut(x, z, r);
   [x, z] = villageCol(x, z, r);
+  [x, z] = campCol(x, z, r);
   if (frames.length) [x, z] = by ? pushFrames(x, z, r, by.y, by.x, by.z) : pushFrames(x, z, r, null);
   const i = floor(x / T + 0.5),
     j = floor(z / T + 0.5);
@@ -4089,7 +4552,7 @@ const bump2 = (x, z, r, hop, pl, by) => {
       if (!t || hushed.has(i + a + ',' + (j + b)) || !SOLIDT.includes(t.t) || (hop && LOW.includes(t.t))) continue;
       const cx = (i + a) * T,
         cz = (j + b) * T,
-        w = t.t == 'b' || t.t == 'occ' ? 0.66 : t.t == 'tent' ? 0.95 : t.t == 'fence' ? 0.45 : t.t == 'gieng' || t.t == 'lo' || t.t == 'nhacho' ? 0.5 : 0.3,
+        w = t.t == 'b' || t.t == 'occ' ? 0.66 : t.t == 'tent' ? 0.95 : t.t == 'fence' ? 0.45 : t.t == 'gieng' || t.t == 'lo' || t.t == 'loluyen' || t.t == 'nhacho' ? 0.5 : 0.3,
         nx = clamp(x, cx - w, cx + w),
         nz = clamp(z, cz - w, cz + w),
         e = hypot(x - nx, z - nz);
@@ -4120,6 +4583,7 @@ let tt = 0,
   lastCtx = '',
   camInit = false,
   slowT = 0,
+  curW = '', // tên chỗ đang hiện trên nhãn
   curB = -1;
 /* ---------- thú cưng, dân làng, quạ: cập nhật mỗi khung hình ---------- */
 /** Chỗ thú cưng trông vườn: trước nhà thú cưng nếu đã xây, không thì sân nhà. */
@@ -4600,12 +5064,15 @@ function doors(dt) {
     enterHouse('home');
     return;
   }
-  const [mx, mz] = mouthAt(0.8);
-  if (!yard && hypot(me.x - mx, me.z - mz) < 0.95 && walking(-sin(MOUTH.a), -cos(MOUTH.a))) {
-    if (!me.ride && !held) return enterCave();
-    doorCD = 4;
-    toast(me.ride ? 'Trâu không chui vào hang được' : 'Đặt bạn thú xuống đã nhé', me.ride ? 'Xuống trâu rồi đi bộ vào' : 'Trong hang tối lắm', IC.pha);
-  }
+  if (!yard)
+    for (const M of CAVEM) {
+      if (abs(me.x - M.x) > 3 || abs(me.z - M.z) > 3) continue;
+      const [mx, mz] = mouthAt(0.8, M);
+      if (hypot(me.x - mx, me.z - mz) > 0.95 || !walking(-sin(M.a), -cos(M.a))) continue;
+      if (!me.ride && !held) return enterCave(0, null, M.k);
+      doorCD = 4;
+      toast(me.ride ? 'Trâu không chui vào hang được' : 'Đặt bạn thú xuống đã nhé', me.ride ? 'Xuống trâu rồi đi bộ vào' : 'Trong hang tối lắm', IC.pha);
+    }
   if (me.up || me.ride || me.swim || yard) return; // nhà trong vườn bạn chỉ ngắm bên ngoài
   // nhà tự xây: cửa ở giữa mặt trước của chân đế
   const k0 = tk(me.x, me.z),
@@ -4627,12 +5094,18 @@ function doors(dt) {
       }
     }
 }
-/* ---------- hang pha lê (cave.js) ---------- */
-let cave = null; // lòng hang, dựng khi vào lần đầu
+/* ---------- hang pha lê (cave.js) và các hầm mỏ (mines.js) ---------- */
+const CAVEM = [{ ...MOUTH, k: 'hang', n: 'Hang Pha Lê' }, ...MINES], // mọi cửa hang
+  cavs = { hang: HANG };
+/** Hang theo khóa; tính chỗ các mỏ quặng ở lần đầu cần tới. */
+const cavOf = (k) => (cavs[k] ||= makeMine(MINES.find((q) => q.k == k)));
+let cav = null; // hang đang ở trong, cav.o là phần hình (dựng khi vào lần đầu)
+/** Phần lưu của hang: mỏ nào lấy ngày nào, đã mở rương chưa. */
+const cavS = (k = cav.key) => (k == 'hang' ? G.cave : (G.mines[k] ||= {}));
 const CAVEBACK = 3; // sau chừng này ngày pha lê, nấm, quặng mọc lại
 /** Điểm ngoài trời cách cửa hang d mét về phía trước. */
-function mouthAt(d) {
-  return [MOUTH.x + sin(MOUTH.a) * d, MOUTH.z + cos(MOUTH.a) * d];
+function mouthAt(d, M = cav.mouth) {
+  return [M.x + sin(M.a) * d, M.z + cos(M.a) * d];
 }
 /** Màn hình tối đi, làm f, rồi sáng lại. now: làm luôn. */
 function fadeTo(now, f) {
@@ -4648,32 +5121,34 @@ function fadeTo(now, f) {
   }, 650);
 }
 /** Vào hang. now: vào ngay, không chờ màn tối. at: chỗ đứng trong hang (bỏ trống thì ở cửa). */
-function enterCave(now, at) {
+function enterCave(now, at, key = 'hang') {
   if (inside || !playing || sleeping || yard) return;
   if (build || ghep) endBuild();
   if (furnish) endFurn();
   stopFish();
   fadeTo(now, () => {
-    if (!cave) scene.add((cave = buildCave()).g);
-    cave.g.visible = true;
-    inside = { key: 'hang', cave: 1, cx: CC.x, cz: CC.z, a: CA, y: CY, w: 40, d: DZ * 2, R: { g: cave.g, walls: [], door: [0, DZ] }, items: [] };
-    for (const n of NODES) {
-      n.on = n.k == 'ruong' ? !G.cave.ruong : G.day - ((G.cave.n ||= {})[n.id] ?? -9) >= CAVEBACK;
+    cav = cavOf(key);
+    if (!cav.o) scene.add((cav.o = cav.build()).g);
+    cav.o.g.visible = true;
+    inside = { key: cav.key, cave: 1, cx: cav.CC.x, cz: cav.CC.z, a: cav.CA, y: CY, w: 40, d: DZ * 2, R: { g: cav.o.g, walls: [], door: [0, DZ] }, items: [] };
+    const S = cavS();
+    for (const n of cav.NODES) {
+      n.on = n.k == 'ruong' ? !S.ruong : G.day - ((S.n ||= {})[n.id] ?? -9) >= CAVEBACK;
       n.hit = 0;
     }
     [me.x, me.z] = toW(...(at || [0, DZ - 1.8]));
     me.up = me.on = false;
     me.fy = me.jy = me.vx = me.vz = 0;
-    me.ry = CA + PI;
-    yaw = CA;
+    me.ry = cav.CA + PI;
+    yaw = cav.CA;
     pitch = 0.36;
     camInit = false;
     doorCD = 0.8;
     lastCtx = '';
-    $('#where').textContent = 'Hang Pha Lê';
-    if (!G.cave.seen) {
-      G.cave.seen = 1;
-      setTimeout(() => toast('Tìm ra chỗ bí mật!', 'Hang Pha Lê', IC.pha), 700);
+    $('#where').textContent = cav.name;
+    if (!S.seen) {
+      S.seen = 1;
+      setTimeout(() => toast('Tìm ra chỗ bí mật!', cav.name, IC.pha), 700);
       SFX.big();
     }
     bump('cave');
@@ -4688,27 +5163,12 @@ function leaveCave(now) {
     [me.x, me.z] = mouthAt(3.4);
     me.base = H(me.x, me.z);
     me.vx = me.vz = 0;
-    me.ry = MOUTH.a;
-    yaw = MOUTH.a + PI;
+    me.ry = cav.mouth.a;
+    yaw = cav.mouth.a + PI;
     pitch = 0.36;
     camInit = false;
   });
 }
-/** Các cụm pha lê, giếng trời, cửa hang tỏa sáng: [x, y, z, màu] trong hang. Đèn PL theo những chỗ gần người chơi nhất. */
-const CAVEL = [
-  [-7.4, 1.6, -0.8, 0x3fd8ea],
-  [5, 1.5, -3.6, 0x3fd8ea],
-  [0.5, 4.8, -2.5, 0x3fd8ea],
-  [-12, 1.8, -8.6, 0xa56ff0],
-  [-9.4, 3.4, -10, 0xa56ff0],
-  [15.6, 1.9, -7.4, 0x3fd8ea],
-  [12, 5, -10.5, 0x3fd8ea],
-  [12.6, 1.6, -14, 0x3fd8ea],
-  [GLADE.x, 3.6, GLADE.z, 0xfff0cc],
-  [2.8, 1.4, -20.5, 0xff8fbe],
-  [0, 1.9, DZ - 0.8, 0xcfe6f5],
-  [0.6, 2.2, 8, 0x3fd8ea],
-];
 let snowKeep = null;
 /** Ánh sáng trong hang: tắt nắng, trời mù tối, thắp đèn theo pha lê. Gọi cuối step(); đầu step() sau trả lại tuyết. */
 function caveLight() {
@@ -4716,15 +5176,15 @@ function caveLight() {
   U.snow.value = 0;
   U.sc.value.setScalar(0);
   sun.intensity = 0;
-  hemi.intensity = 0.62;
-  hemi.color.set(0x7fa8c4);
-  hemi.groundColor.set(0x2c3a52);
-  scene.fog.color.set(0x070d16);
+  hemi.intensity = cav.amb || 0.62;
+  hemi.color.set(cav.sky);
+  hemi.groundColor.set(cav.gnd);
+  scene.fog.color.set(cav.fog);
   scene.fog.near = 16;
   scene.fog.far = 60;
   post.grade.uniforms.night.value = 0.25;
   const [px, pz] = inRoom(),
-    L = [...CAVEL].sort((a, b) => hypot(a[0] - px, a[2] - pz) - hypot(b[0] - px, b[2] - pz));
+    L = [...cav.lamp].sort((a, b) => hypot(a[0] - px, a[2] - pz) - hypot(b[0] - px, b[2] - pz));
   PL.forEach((l, i) => {
     const q = L[i],
       [x, z] = toW(q[0], q[2]);
@@ -4742,7 +5202,7 @@ function caveCast() {
   for (const d of [3, 2.3, 1.7]) {
     const a = x + sin(ryIn()) * d,
       b = z + cos(ryIn()) * d;
-    if (hypot(a - LAKE.x, b - LAKE.z) < LAKE.r - 0.6) {
+    if (!cav.LAKE.lava && hypot(a - cav.LAKE.x, b - cav.LAKE.z) < cav.LAKE.r - 0.6) {
       const [wx, wz] = toW(a, b);
       return { x: wx, z: wz, y: CY - 0.1, area: -9 };
     }
@@ -4755,16 +5215,19 @@ function ctxCave() {
     px = x + sin(ryIn()) * 0.7,
     pz = z + cos(ryIn()) * 0.7,
     it = sel >= 0 ? ITEMS[sel].k : null;
-  if (hypot(SAOLA.x - x, SAOLA.z - z) < 2.3) return { n: 'Vuốt ve sao la', f: petSaola };
+  if (cav.key == 'hang' && hypot(SAOLA.x - x, SAOLA.z - z) < 2.3) return { n: 'Vuốt ve sao la', f: petSaola };
   const far = (q) => hypot(q.x - px, q.z - pz),
-    n = NODES.filter((q) => q.on && far(q) < (q.solid || 0.2) + 0.75).sort((a, b) => far(a) - far(b))[0];
+    n = cav.NODES.filter((q) => q.on && far(q) < (q.solid || 0.2) + 0.75).sort((a, b) => far(a) - far(b))[0];
   if (n) {
     if (n.k == 'nam') return { n: 'Hái nấm sáng', f: () => swing(() => gatherCave(n)) };
-    if (n.k == 'ruong') return { n: 'Mở rương phủ rêu', f: () => swing(() => gatherCave(n)) };
-    const nm = n.k == 'pha' ? 'pha lê' : 'mỏ quặng';
+    if (n.k == 'ruong') return { n: 'Mở rương cổ', f: () => swing(() => gatherCave(n)) };
+    const nm = n.k == 'pha' ? 'pha lê' : ORES[n.k].n.toLowerCase(),
+      lv = cav.key == 'hang' || !ORES[n.k] ? 0 : ORES[n.k].lv,
+      need = hitsOf('pick', 3);
     if (it != 'pick') return { n: `Cần cuốc chim (số 4) để đập ${nm}`, f: () => SFX.no() };
+    if (G.tool.pick < lv) return tooSoft(nm, lv);
     return {
-      n: 'Đập ' + nm + (n.hit ? ` (${n.hit}/3)` : ''),
+      n: 'Đập ' + nm + (n.hit ? ` (${n.hit}/${need})` : ''),
       chop: 'hang:' + n.id,
       f: () => {
         swing(() => hitNode(n));
@@ -4776,7 +5239,7 @@ function ctxCave() {
     const s = caveCast();
     return s ? { n: 'Thả câu', f: () => castLine(s) } : null;
   }
-  if (it == 'can' && G.water < WMAX && hypot(LAKE.x - px, LAKE.z - pz) < LAKE.r + 0.5) return { n: 'Múc nước hồ ngầm', f: fillWater };
+  if (it == 'can' && !cav.LAKE.lava && G.water < wmax() && hypot(cav.LAKE.x - px, cav.LAKE.z - pz) < cav.LAKE.r + 0.5) return { n: 'Múc nước hồ ngầm', f: fillWater };
   return null;
 }
 function hitNode(n) {
@@ -4784,16 +5247,17 @@ function hitNode(n) {
   n.hit++;
   n.w = 1;
   const [x, z] = toW(n.x, n.z),
-    last = n.hit >= 3;
-  burst(x, CY + 0.6, z, n.k == 'quang' ? ['#e08a3c', '#8d8880'] : tint(n).slice(1), last ? 30 : 10, last ? 2.8 : 1.6);
-  n.k == 'pha' ? SFX.chime(n.hit) : SFX.dig();
+    last = n.hit >= hitsOf('pick', 3);
+  burst(x, CY + 0.6, z, n.k == 'pha' ? tint(n).slice(1) : [...ORES[n.k].c, '#8d8880'], last ? 30 : 10, last ? 2.8 : 1.6);
+  n.k == 'pha' || ORES[n.k].gem ? SFX.chime(n.hit) : SFX.dig();
   if (!last) return;
   n.on = false;
-  (G.cave.n ||= {})[n.id] = G.day;
-  const c = n.k == 'quang' || Math.random() < 0.35 ? 2 : 1;
+  (cavS().n ||= {})[n.id] = G.day;
+  const c = (Math.random() < (n.k == 'pha' ? 0.35 : ORES[n.k].gem ? 0.2 : 0.8) ? 2 : 1) + plus('pick', 1);
   G.res[n.k] = (G.res[n.k] || 0) + c;
   float(x, CY + 1.4, z, `+${c} ${MATS[n.k].n.toLowerCase()}`);
   bump('mine');
+  if (ORES[n.k]) bump('ore');
   ui();
 }
 function gatherCave(n) {
@@ -4801,14 +5265,11 @@ function gatherCave(n) {
   n.on = false;
   const [x, z] = toW(n.x, n.z);
   if (n.k == 'ruong') {
-    G.cave.ruong = 1;
-    G.coin += 150;
-    G.furn.f_phale = (G.furn.f_phale || 0) + 1;
+    cavS().ruong = 1;
     burst(x, CY + 0.7, z, ['#f6bd3a', '#fff3d9'], 40, 3);
-    SFX.big();
-    toast('Rương cổ trong hang', '+150 xu, 1 đèn pha lê', IC.f_phale);
+    prize('Rương cổ trong hang', cav);
   } else {
-    (G.cave.n ||= {})[n.id] = G.day;
+    (cavS().n ||= {})[n.id] = G.day;
     G.prod.namsang = (G.prod.namsang || 0) + 1;
     burst(x, CY + 0.4, z, ['#2fc7a4', '#eafff8'], 14, 1.6);
     SFX.pop();
@@ -4895,29 +5356,49 @@ function step(dt) {
     ix /= il;
     iz /= il;
   }
+  const fsp = fight ? (fight.step(dt, tt, go), fight.sp()) : 1; // đang đánh, đang né thì đi chậm lại
+  if (fight) fight.hold(go && sel == VK && !!(keys.KeyE || keys.Act) && foeFirst());
   if (me.fish && il > 0.2) stopFish();
-  if ((me.act && !me.act.pet && !me.ride) || me.fish) ix = iz = 0;
-  const run = keys.ShiftLeft || keys.ShiftRight,
-    dep = inside || me.on ? -1 : WL - H(me.x, me.z),
-    sp = (me.ride ? (run ? 8.5 : 6) : run ? 6.2 : 4.2) * (me.swim ? 0.5 : dep > 0.2 && !me.ride ? 0.75 : 1),
+  if ((me.act && !me.act.pet && !me.act.di && !me.ride) || me.fish) ix = iz = 0;
+  const run = (keys.ShiftLeft || keys.ShiftRight || keys.Run) && (me.ride || me.swim || away() || !needs || needs.canRun()), // hết sức thì chỉ đi bộ được
+    dep = inside || me.on ? -1 : depAt(me.x, me.z),
+    sp = (me.ride ? (run ? 8.5 : 6) : run ? 6.2 : 4.2) * (me.swim ? (needs && needs.tired() ? 0.32 : 0.5) : dep > 0.2 && !me.ride ? 0.75 : 1) * fsp,
     wx = (cos(yaw) * ix + sin(yaw) * iz) * sp,
     wz = (-sin(yaw) * ix + cos(yaw) * iz) * sp,
     k = 1 - Math.exp(-dt * 11);
-  me.vx += (wx - me.vx) * k;
-  me.vz += (wz - me.vz) * k;
+  if (!away()) {
+    me.vx += (wx - me.vx) * k;
+    me.vz += (wz - me.vz) * k;
+  }
   const v = hypot(me.vx, me.vz);
-  if (il > 0.05) me.ry = turn(me.ry, atan2(wx, wz), 1 - Math.exp(-dt * 12));
-  if (fpv) me.ry = yaw + PI;
-  if (!me.sit) {
-    const [nx, nz] = inside ? roomBump(me.x + me.vx * dt, me.z + me.vz * dt, 0.3) : bump2(me.x + me.vx * dt, me.z + me.vz * dt, me.ride ? 0.75 : 0.34, me.jy > 0.3, true, me.ride ? null : { x: me.x, z: me.z, y: me.base + me.jy });
+  if (needs) needs.step(dt, go, { run: run && il > 0.2 && !me.ride && !me.swim && !me.sit && !away(), swim: me.swim && il > 0.2, v: away() ? 0 : il > 0.05 ? v : 0, rest: !!me.sit });
+  if (il > 0.05 && !away() && !me.atk && !me.roll) me.ry = turn(me.ry, atan2(wx, wz), 1 - Math.exp(-dt * 12));
+  const aw = !inside && away();
+  if (aw) {
+    // chèo thuyền, lặn, bay: travel.js lo chỗ đứng và độ cao
+    me.jy = me.jv = 0;
+    travel.move(dt, cos(yaw) * ix + sin(yaw) * iz, -sin(yaw) * ix + cos(yaw) * iz, run, go);
+  } else if (fpv && !me.roll) me.ry = yaw + PI;
+  const [dx0, dz0] = fight && !aw && !me.sit && !me.ride ? fight.drift(dt) : [0, 0]; // lộn né, lao tới, bị đẩy lùi
+  if (!me.sit && !aw) {
+    const [nx, nz] = inside ? roomBump(me.x + (me.vx + dx0) * dt, me.z + (me.vz + dz0) * dt, 0.3) : bump2(me.x + (me.vx + dx0) * dt, me.z + (me.vz + dz0) * dt, me.ride ? 0.75 : 0.34, me.jy > 0.3, true, me.ride ? null : { x: me.x, z: me.z, y: me.base + me.jy });
     // trâu không lội chỗ sâu
-    if (!(me.ride && WL - H(nx, nz) > 0.5)) {
+    if (hotAt(nx, nz) > hotAt(me.x, me.z)) {
+      // dung nham: nóng quá, lùi lại
+      me.vx *= -0.6;
+      me.vz *= -0.6;
+      if (tt - hotT > 2.5) {
+        hotT = tt;
+        say('Nóng quá!');
+        SFX.no();
+      }
+    } else if (!(me.ride && wlAt(nx, nz) - H(nx, nz) > 0.5)) {
       me.x = nx;
       me.z = nz;
     }
   }
-  const depth = inside || me.on ? -1 : WL - H(me.x, me.z);
-  me.swim = !me.ride && !me.sit && depth > 0.85 && !fordAt(me.x, me.z) && !inPond(me.x, me.z);
+  const depth = inside || me.on ? -1 : depAt(me.x, me.z);
+  me.swim = !away() && !me.ride && !me.sit && depth > 0.85 && !fordAt(me.x, me.z) && !inPond(me.x, me.z);
   if (me.swim && depth > 1.5 && biomeAt(me.x, me.z) == B.lake) bump('swim');
   me.ph += dt * (v * 2.5 + 0.001);
   const w = min(1, v / 3.5),
@@ -4935,9 +5416,15 @@ function step(dt) {
   if (me.act) {
     const a = me.act;
     a.t += dt;
-    const u = a.t / 0.46;
+    const u = a.t / (0.46 * (a.spd || 1));
     if (a.pet) hr.aR.rotation.x = -1.9 + sin(tt * 14) * 0.25;
-    else {
+    else if (a.uong) {
+      needs.pose(hr, a, min(1, u));
+      if (u > 0.55 && !a.d) {
+        a.d = 1;
+        a.f();
+      }
+    } else {
       hr.aR.rotation.x = u < 0.45 ? lerp(-0.2, -2.7, u / 0.45) : lerp(-2.7, -0.35, sm(0.45, 0.68, u));
       hr.aL.rotation.x = hr.aR.rotation.x * 0.6;
       hr.body.rotation.x = u < 0.45 ? -0.12 : 0.28 * sin(min(1, (u - 0.45) / 0.55) * PI) + 0.02;
@@ -4948,6 +5435,7 @@ function step(dt) {
     }
     if (u >= (a.pet ? 1.9 : 1)) {
       me.act = null;
+      needs.putBack(a);
       // giữ E khi chặt: vung tiếp vào đúng cây đó, cây đổ rồi thì dừng
       if (a.chop && keys.KeyE && !modal()) {
         const c = ctx();
@@ -4956,17 +5444,18 @@ function step(dt) {
     }
   }
   // trên bậc thang, hiên nhà sàn: độ cao đi êm theo từng bậc
-  if (!standOn(dt)) {
-    me.fy = lerp(me.fy || 0, inside ? 0 : stiltY(), 1 - Math.exp(-dt * 16));
+  if (!away() && !standOn(dt)) {
+    const dk = inside ? null : deckAt(me.x, me.z);
+    me.fy = lerp(me.fy || 0, inside ? 0 : dk != null ? dk - H(me.x, me.z) : stiltY(), 1 - Math.exp(-dt * 16));
     me.y = inside ? inside.y : H(me.x, me.z) + me.fy;
     if (!inside && fordAt(me.x, me.z)) me.y = max(me.y, WL + 0.08);
     me.base = me.y;
   }
-  doors(dt);
+  if (!away()) doors(dt);
   for (const s of spinners) s.rotation.z -= dt * (0.6 + G.wx * 0.8);
   for (const s of villageSpin) s.rotation.z -= dt * (0.6 + G.wx * 0.8);
   if (me.swim) {
-    me.y = me.base = WL - 0.62 + sin(tt * 2.2) * 0.03;
+    me.y = me.base = wlAt(me.x, me.z) - 0.62 + sin(tt * 2.2) * 0.03 + swell(me.x, me.z, tt);
     hr.aL.rotation.set(-1.4 + sin(tt * 4) * 0.6, 0, 0.3);
     hr.aR.rotation.set(-1.4 - sin(tt * 4) * 0.6, 0, -0.3);
     hr.lL.rotation.x = sin(tt * 5) * 0.5;
@@ -4992,7 +5481,7 @@ function step(dt) {
     } else if (f.ph == 'bite' && f.t > 1.1) {
       f.ph = 'wait';
       f.t = 0;
-      f.wait = rr(2, 5.5);
+      f.wait = rr(2, 5.5) * TIERS[G.tool.rod].fish;
       say('Cá chạy mất…');
       SFX.no();
     }
@@ -5040,7 +5529,12 @@ function step(dt) {
       }
     }
   }
-  if (me.em && !emote(hr, me.em, dt, v, !!(me.act || me.swim || me.fish || held || me.jy > 0), !!(me.ride || me.sit))) me.em = null;
+  if (me.atk || me.roll || me.down) me.em = null;
+  if (me.em && !emote(hr, me.em, dt, v, !!(me.act || me.swim || me.fish || held || me.jy > 0), !!(me.ride || me.sit || away()))) me.em = null;
+  if (!inside && away()) travel.pose(dt, tt);
+  else if (hr.root.rotation.x || hr.root.rotation.z) travel.clear();
+  hr.body.position.z = 0; // lộn né xong thì trả thân về giữa
+  if (fight) fight.pose(hr, dt);
   me.y += me.jy;
   me.land = max(0, me.land - dt);
   const sq = me.land > 0 ? sin((me.land / 0.16) * PI) * 0.14 : 0;
@@ -5153,6 +5647,13 @@ function step(dt) {
     p.head.rotation.z = p.happy ? sin(tt * 6) * 0.15 : 0;
   }
   stepFolk(dt, v);
+  if (mobs) {
+    stepArms(dt, tt);
+    if (go || coop.net.on) camps.rise(dt);
+    mobs.step(dt, tt, go);
+    secret.step(dt, tt, !!inside || !!yard);
+    warHint(dt);
+  }
   if (!yard) stepCrows(dt, go);
   stepTrees(dt);
   stepDigs(dt);
@@ -5215,7 +5716,7 @@ function step(dt) {
       toast('Đã rời vườn của', n, IC.home || IC.qua);
     }
     reveal(me.x, me.z);
-    updateVillages(me.x, me.z, tt);
+    updateVillages(me.x, me.z, tt, 110 + travel.high() * 190);
     const vl = villageNear(me.x, me.z, -3),
       b = vl ? 100 + VILLAGES.indexOf(vl) : biomeAt(me.x, me.z);
     if (vl && !G.vseen[vl.k]) {
@@ -5224,14 +5725,24 @@ function step(dt) {
       toast('Làng mới! +20 xu', vl.n, IC.home || IC.book);
       SFX.big();
     }
-    if (b != curB && !inside) {
+    const nm = inside || vl || me.fly ? null : namedAt(me.x, me.z),
+      here = inside ? '' : vl ? vl.n : (nm || BIOMES[b]).n;
+    // chỗ có tên riêng: lần đầu tới được thưởng, ghi chung với các làng đã ghé
+    if (nm && !G.vseen['@' + nm.n]) {
+      G.vseen['@' + nm.n] = 1;
+      G.coin += 10;
+      toast('Tìm ra chỗ mới! +10 xu', nm.n, IC.book);
+      SFX.big();
+    }
+    if ((b != curB || here != curW) && !inside) {
       curB = b;
-      $('#where').textContent = vl ? vl.n : BIOMES[b].n;
+      curW = here;
+      $('#where').textContent = here;
       $('#where').classList.remove('pop');
       void $('#where').offsetWidth;
       $('#where').classList.add('pop');
     }
-    if (!vl && b && !G.seen[b]) {
+    if (!vl && b && !G.seen[b] && (b >= B.bien || !isleAt(me.x, me.z))) {
       G.seen[b] = 1;
       G.coin += 20;
       toast('Vùng đất mới! +20 xu', BIOMES[b].n, IC.book);
@@ -5241,11 +5752,18 @@ function step(dt) {
     drawMini();
   }
   if (!$('#map').hidden) drawBig();
+  setReach(travel.high());
   updateFlora(me.x, me.z, tt);
+  updateTerrain(me.x, me.z, 1);
+  updateWilds(me.x, me.z);
+  if (!inside) updatePlaces(dt, tt, night, me.x, me.z);
+  travel.step(dt, tt, night, !!inside);
+  const wetCam = travel.under(); // máy quay đang ở dưới mặt nước
+  moveWater(cam.position.x, cam.position.z);
   /* hạt bay */
   const snowy = G.sea == 3,
     fallN = snowy && G.wx ? 1 : 0.7,
-    bare = curB == B.snow || curB == B.desert; // vùng không có cây lá rụng
+    bare = curB == B.snow || curB == B.desert || (curB > 9 && curB < 100 && curB != 12 && curB != 14 && curB != 15); // vùng không có cây lá rụng
   for (let i = 0; i < NF; i++) {
     const f = fd[i];
     f[1] -= dt * f[4] * (snowy ? 1.1 : 0.8);
@@ -5262,9 +5780,9 @@ function step(dt) {
     const q = (under || (G.sea == 1 && i % 4) ? 0 : snowy ? fallN : bare ? 0 : 1) * sm(1.5, 3.5, pv.distanceTo(cam.position));
     fall.setMatrixAt(i, M4.compose(pv, Q.setFromEuler(E), cp.set(q, q, q)));
   }
-  fall.visible = !(inside && inside.cave); // trong hang không có lá rơi, tuyết rơi
+  fall.visible = !(inside && inside.cave) && !wetCam; // trong hang, dưới nước không có lá rơi, tuyết rơi
   fall.instanceMatrix.needsUpdate = true;
-  rain.visible = wet > 0.05 && !snowy && !inside && !under;
+  rain.visible = wet > 0.05 && !snowy && !inside && !under && !wetCam;
   if (rain.visible) {
     const wrap = (a, c) => ((((a - c + 16) % 32) + 32) % 32) - 16 + c;
     rain.material.opacity = 0.42 * wet;
@@ -5301,7 +5819,7 @@ function step(dt) {
     });
     ffG.attributes.position.needsUpdate = true;
   }
-  ff.visible = night > 0.02 && !inside;
+  ff.visible = night > 0.02 && !inside && !wetCam;
   flame.rotation.y = atan2(cam.position.x - FIRE[0], cam.position.z - FIRE[1]);
   flame.scale.setScalar(1 + sin(tt * 9) * 0.04);
   for (const f of fires) f.f.rotation.y = atan2(cam.position.x - f.x, cam.position.z - f.z);
@@ -5342,9 +5860,11 @@ function step(dt) {
   }
   /* ô nhắm và lời nhắc */
   if (playing) {
-    target = me.ride || me.sit || me.swim || me.fish || held ? null : tk(me.x + sin(me.ry) * 1.05, me.z + cos(me.ry) * 1.05);
-    const c = go ? ctx() : null,
-      id = c ? c.n + (c.alt ? c.alt.n : '') + (c.ren ? c.ren.n : '') : '-';
+    target = me.ride || me.sit || me.swim || me.fish || held || away() ? null : tk(me.x + sin(me.ry) * 1.05, me.z + cos(me.ry) * 1.05);
+    const hit = go && foeFirst(),
+      c = !go ? null : hit ? { n: sel != VK ? 'Rút vũ khí đánh' : G.wk == 'cung' ? 'Bắn' : G.wk == 'chuy' ? 'Nện' : G.wk == 'giao' ? 'Đâm' : 'Chém' } : ctx(),
+      war = sel == VK && !me.ride && !me.sit && !away() && !me.swim,
+      id = (c ? c.n + (c.alt ? c.alt.n : '') + (c.ren ? c.ren.n : '') : '-') + (war ? 'w' : '');
     cur.visible = !!(c && (c.tile || c.build));
     cur.material.color.set(build ? (c && (c.ok || c.n.startsWith('Xây')) ? 0x7ee08a : 0xff7a6a) : 0xffffff);
     if (furnish && !inside) showItem();
@@ -5376,6 +5896,8 @@ function step(dt) {
       $('#prompt').innerHTML = c
         ? `<span><b>E</b>${c.n}</span>${c.alt && c.alt.n != c.n ? `<span><b>F</b>${c.alt.n}</span>` : ''}${c.ren ? '<span><b>R</b>Đặt tên</span>' : ''}`
         : '';
+      if (war && !touch && !(c && c.alt)) $('#prompt').innerHTML += `<span><b>Q</b>Né</span><span><b>H</b>Ăn</span>${c && c.ren ? '' : '<span><b>R</b>Đổi vũ khí</span>'}`;
+      document.body.classList.toggle('war', war);
       $('#ride').hidden = !(c && c.alt);
       if (c && c.alt) $('#ride').textContent = c.alt.n.split(' ')[0];
       $('#ren').hidden = !(c && c.ren);
@@ -5401,10 +5923,22 @@ function step(dt) {
       cp.set(me.x + fx * 0.12, ey, me.z + fz * 0.12);
       pv.set(cp.x + fx * cos(fpPitch), ey - sin(fpPitch), cp.z + fz * cos(fpPitch));
     } else {
-      const d = inside ? min(dist, inside.cave ? 8 : 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) * (ghep ? 1.25 : 1) + (me.ride ? 1.5 : 0),
+      const d = inside ? min(dist, inside.cave ? 8 : 6.5) * (port ? 1.2 : 1) : dist * (port ? 1.12 : 1) * (me.sit ? 0.75 : 1) * (ghep ? 1.25 : 1) + (me.ride ? 1.5 : 0) + travel.zoom(),
         up = !ghep ? 0.85 : ghep.k == 'mai' || ghep.k == 'san' ? 2.5 : 1.5; // đang ghép nhà: lùi ra, ngước lên cho thấy tường và mái
       cp.set(me.x + sin(yaw) * cos(pitch) * d, up + me.y + sin(pitch) * d, me.z + cos(yaw) * cos(pitch) * d);
       pv.set(me.x, me.y + up, me.z);
+      if (inside && inside.cave) {
+        // trong hang: máy quay không lùi quá vách, chỉ khi sát quá mới để vách tự khoét lỗ
+        const c = cos(inside.a),
+          s = sin(inside.a);
+        let u = min(1, 2.9 / d);
+        for (; u < 1; u += 0.3 / d) {
+          const X = lerp(pv.x, cp.x, u) - inside.cx,
+            Z = lerp(pv.z, cp.z, u) - inside.cz;
+          if (cav.field(X * c - Z * s, lerp(pv.y, cp.y, u) - CY, X * s + Z * c) > -0.55) break;
+        }
+        cp.lerpVectors(pv, cp, min(1, u));
+      }
     }
     if (!$('#bag').hidden) {
       // gùi đồ: nhân vật đứng bên trái màn hình (điện thoại dọc: phía trên)
@@ -5433,7 +5967,13 @@ function step(dt) {
       need = H(gx, gz) + 0.6 - lerp(pv.y, cp.y, u);
     if (need > 0) cp.y += need / u;
   }
-  if (!inside) cp.y = max(cp.y, H(cp.x, cp.z) + 0.7, WL + 0.4);
+  if (!inside) {
+    // đang lặn: máy quay ở dưới nước cùng người, không nằm lưng chừng mặt nước
+    const wl = wlAt(cp.x, cp.z);
+    cp.y = max(cp.y, H(cp.x, cp.z) + 0.7, me.dive ? -99 : wl + 0.4);
+    if (me.dive && me.y < wl - 1.6) cp.y = min(cp.y, wl - 0.35);
+    else if (me.dive) cp.y = max(cp.y, wl + 0.35);
+  }
   // góc nhìn thứ nhất bám sát mắt (chậm sẽ thấy trễ khi quay đầu)
   const kk = camInit ? 1 - Math.exp(-dt * (playing && !fpOn ? 9 : 30)) : 1;
   hr.root.visible = !(playing && fpOn);
@@ -5442,6 +5982,8 @@ function step(dt) {
   cam.position.lerp(cp, kk);
   cl.lerp(pv, kk);
   cam.lookAt(cl);
+  const shk = fight && !calm ? fight.shake() : 0; // rung nhẹ khi trúng đòn, nện búa
+  if (shk) cam.position.x += (Math.random() - 0.5) * shk * 0.5, (cam.position.y += (Math.random() - 0.5) * shk * 0.5);
   U.pd.value = playing && fpOn ? -1 : cam.position.distanceTo(hr.root.position); // âm: tắt khoét lá (materials CLEAR)
   under = stepFrames(dt, { x: me.x, z: me.z, y: me.base }, { fp: fpOn, build: !!ghep || !playing, cam: cp, door: SFX.door, pals: coop.feet() });
   if (!inside) {
@@ -5450,10 +5992,12 @@ function step(dt) {
     roomL.intensity = lerp(roomL.intensity, under ? 2 + night * 6 : 0, 1 - Math.exp(-dt * 6));
   }
   sky.position.copy(cam.position);
+  moveHills(cam.position.x, cam.position.z, !travel.under());
   if (inside && inside.cave) {
-    cave.step(dt, tt, ...inRoom());
+    cav.o.step(dt, tt, ...inRoom());
     caveLight();
   }
+  travel.view(cam, { inside, night, wet, sky, sun, hemi, lamp: PL[PL.length - 1] });
   coop.step(dt, tt);
 }
 let ql = touch ? 2 : 1,
@@ -5522,17 +6066,26 @@ const loop = (t) => {
 function warpTo(x, z, y = -99) {
   if (!playing || (inside && !inside.cave) || sleeping || me.sit || me.fish || held || me.act) return false;
   if (build || ghep) endBuild();
+  travel.quit();
   me.ride = me.on = false;
   if (inside) leaveCave(true);
   if (y > CY - 5 && y < CY + 25) {
-    // bạn đang ở trong hang pha lê
+    // bạn đang ở trong một cái hang nào đó: hang có lòng bao quanh chỗ bạn đứng
     if (yard) visit(null, true);
-    const dx = x - CC.x,
-      dz = z - CC.z,
-      c = cos(CA),
-      s = sin(CA);
-    enterCave(true, caveBump(dx * c - dz * s, dx * s + dz * c + 1.1, 0.3));
-    return !!inside;
+    for (const M of CAVEM) {
+      if (hypot(x - M.x, z - M.z) > 60) continue;
+      const q = cavOf(M.k),
+        dx = x - q.CC.x,
+        dz = z - q.CC.z,
+        c = cos(q.CA),
+        s = sin(q.CA),
+        lx = dx * c - dz * s,
+        lz = dx * s + dz * c;
+      if (q.field(lx, 0.6, lz) > 0.5) continue;
+      enterCave(true, q.bump(lx, lz + 1.1, 0.3), M.k);
+      return !!inside;
+    }
+    return false;
   }
   // bạn đang ở trên sàn nhà tự ghép: tới đứng cạnh, cùng tầng
   const f = floorAt(x, z, y + 0.3),
@@ -5567,6 +6120,8 @@ const coop = makeCoop({
   yard: yardMoved,
   visit,
   aid,
+  mobs: (k, r) => mobs && (r ? mobs.recv(k, r) : mobs.drop(k)),
+  hit: (m) => mobs && mobs.hitBy(m.id, m.d, m.kx, m.kz, m.e),
 });
 /* ---------- ghé vườn của bạn chơi cùng (yard.js) ---------- */
 const guests = []; // thú nuôi trong vườn bạn đang ghé
@@ -5729,6 +6284,20 @@ function setup(s) {
   if (furnish) endFurn();
   if (inside) leaveRoom();
   G.cave = { ...G.cave, n: { ...(G.cave || {}).n } };
+  G.tool = { ...fresh().tool, ...G.tool };
+  for (const k in G.tool) G.tool[k] = clamp(G.tool[k] | 0, 0, TIERS.length - 1);
+  for (const [k, K] of [['arm', ARMK], ['gp', GIAPK]]) G[k] = Object.fromEntries(K.map((q) => [q, clamp((G[k] || {})[q] ?? f[k][q], -1, TIERS.length - 1) | 0]));
+  if (!ARMK.some((k) => G.arm[k] >= 0)) G.arm.kiem = 0;
+  if (!(G.arm[G.wk] >= 0)) G.wk = ARMK.find((k) => G.arm[k] >= 0);
+  for (const k of ['kham', 'mob', 'camp', 'boss', 'dan', 'rg']) G[k] = { ...G[k] };
+  G.dem = { ...f.dem, ...G.dem };
+  G.need = cleanNeed(G.need);
+  G.bau = clamp(Number.isFinite(G.bau) ? G.bau | 0 : BAU, 0, BAU);
+  G.sinh = G.sinh ? 1 : 0;
+  G.hp = clamp(+G.hp || 100, 1, 100 + 10 * Object.keys(G.boss).length);
+  G.look.gi = G.hg ? giapStr(G.gp) : '';
+  if (mobs) mobs.clear();
+  Object.assign(me, { atk: null, roll: null, down: null, inv: 0, kx: 0, kz: 0 });
   G.furn = { ...G.furn };
   G.rooms = { ...G.rooms };
   if (G.tiles && !G.bench) giveBench();
@@ -5742,6 +6311,9 @@ function setup(s) {
   me.ride = false;
   me.on = false;
   me.base = G.py ?? H(me.x, me.z);
+  if (travel) travel.load();
+  for (const q of LOOT) q.open = !!G.loot[q.id];
+  document.body.classList.toggle('lac', !!G.lac.on);
   me.jy = me.jv = 0;
   me.sit = null;
   me.fish = null;
@@ -5788,7 +6360,7 @@ function setup(s) {
     c.o.root.visible = false;
   }
   crows.length = 0;
-  vis = G.vis && G.vis.length == FOGN * FOGN ? [...G.vis].map(Number) : new Array(FOGN * FOGN).fill(0);
+  vis = G.vis && G.vis.length == FOGN * FOGN ? [...G.vis].map(Number) : G.vis && G.vis.length == 3600 ? oldVis(G.vis) : new Array(FOGN * FOGN).fill(0);
   fogReset();
   reveal(0, 0);
   reveal(me.x, me.z);
@@ -5852,10 +6424,195 @@ if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify({ ...G, p:
 hot && hot.ready ? hot.ready(boot) : boot(hot && hot.data);
 // Cửa sau cho kiểm thử tự động (scripts/test.py) và để nghịch trong console.
 buildMouth(scene, col); // dựng sau cùng: bake() gọi R(), dựng sớm hơn sẽ xê dịch cây cỏ
+buildWilds();
+buildCamps();
+buildPlaces(scene, col);
+buildSeafloor();
+travel = makeTravel({
+  G: () => G,
+  hero: () => hero,
+  me,
+  scene,
+  keys,
+  H,
+  depAt,
+  wlAt,
+  hot: (x, z) => hotAt(x, z) > 0,
+  // dưới nước mà bơi cao hơn tàu đắm, thành cổ thì lướt qua được bên trên
+  solid: (x, z, r, y) => (y != null && y - H(x, z) > 5 ? [clamp(x, -EDGE, EDGE), clamp(z, -EDGE, EDGE)] : bump2(x, z, r, false, false)),
+  turn,
+  burst,
+  toast,
+  say,
+  float,
+  ui,
+  bump,
+  SFX,
+  IC,
+  MATS,
+  prize,
+  swing,
+  heart,
+  castSpot,
+  castLine,
+  reel,
+  stopFish,
+  anyFish: () => fishIn()[0],
+  held: () => held,
+  inside: () => inside,
+  yard: () => yard,
+  playing: () => playing,
+});
+travel.load();
+/* ---------- chiến đấu, quái vật, bộ lạc, rương bí mật ---------- */
+scene.add(warG);
+/** Đứng ở (x, z) được không: khô ráo, không dốc quá, không phải dung nham. */
+const dryAt = (x, z) => {
+  if (max(abs(x), abs(z)) > EDGE - 12 || depAt(x, z) > 0.12 || hotAt(x, z) > 0 || pondAt(x, z) != null) return false;
+  const h = H(x, z);
+  return abs(H(x + 1, z) - h) < 1.1 && abs(H(x, z + 1) - h) < 1.1;
+};
+const inCav = () => !!inside && !!inside.cave;
+needs = makeNeeds({
+  G: () => G,
+  me,
+  hero: () => hero,
+  SFX,
+  burst,
+  say,
+  float,
+  toast,
+  bump,
+  touch,
+  water: waterNear,
+  /** Sa mạc, núi lửa, trưa hè: mau khát. Đồng băng, núi tuyết, mùa đông: mau đói. */
+  heat: () => (inside ? 1 : [B.desert, B.do, B.lua].includes(biomeAt(me.x, me.z)) ? (G.h > 8 && G.h < 17 ? 1.9 : 1.3) : G.sea == 1 && G.h > 10 && G.h < 16 ? 1.25 : 1),
+  cold: () => (inside ? 1 : [B.snow, B.bang].includes(biomeAt(me.x, me.z)) ? 1.4 : G.sea == 3 ? 1.15 : 1),
+  free: () => !me.ride && !me.sit && !me.swim && !me.fish && !held && !away() && !me.atk && !fight.hot(8),
+  maxHp: () => fight.maxHp(),
+});
+fight = makeFight({
+  needs,
+  G: () => G,
+  me,
+  hero: () => hero,
+  SFX,
+  burst,
+  float,
+  toast,
+  ui,
+  bump,
+  mobs: () => mobs,
+  gy: (x, z) => (inside ? inside.y : H(x, z)),
+  wall: (x, y, z) => wallAt(x, y, z),
+  yaw: () => yaw,
+  fp: () => fpOn,
+  pitch: () => fpPitch,
+  input() {
+    const ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy[0],
+      iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy[1];
+    return [cos(yaw) * ix + sin(yaw) * iz, -sin(yaw) * ix + cos(yaw) * iz];
+  },
+  go: () => playing && !sleeping && !(modal() && !coop.net.on),
+  busy: () => !!held || away() || !!build || !!ghep || !!furnish || sleeping || (!!inside && !inside.cave),
+  /** Trúng đòn thì bỏ việc đang làm. */
+  off() {
+    if (me.ride) dismount();
+    if (me.sit) standUp();
+    if (me.fish) stopFish();
+    if (held) drop();
+    if (me.act) needs.putBack(me.act);
+    me.act = null;
+  },
+  /** Xỉu: về đứng trước nhà. */
+  home() {
+    if (inside) leaveCave(true);
+    me.x = 0;
+    me.z = 5;
+    me.up = me.on = false;
+    me.fy = me.vx = me.vz = me.jy = me.jv = 0;
+    me.base = me.y = H(0, 5);
+    me.ry = PI;
+    yaw = 0.35;
+    camInit = false;
+    save();
+  },
+  fire: () => !!me.sit || (!inside && !!nearFire(4)),
+  goods,
+  armed: () => sel == VK,
+  look: gearLook,
+});
+/** Vật chắn tên, đạn: vách hang, thân cây, tảng đá, nhà. */
+function wallAt(x, y, z) {
+  if (inCav()) {
+    const [X, Z] = toL(x, z);
+    return cav.field(X, y - CY, Z) > 0;
+  }
+  if (y - H(x, z) < 2.2 && nearSolid(x, z, 0.12, SOLIDS)) return true;
+  for (const c of col) if (abs(x - c[0]) < c[2] && abs(z - c[1]) < c[2] && y - H(x, z) < 2.4 && hypot(x - c[0], z - c[1]) < c[2]) return true;
+  return false;
+}
+mobs = makeMobs({
+  G: () => G,
+  me,
+  fight,
+  scene,
+  SFX,
+  burst,
+  float,
+  toast,
+  bump,
+  ui,
+  goods,
+  icOf,
+  today,
+  H,
+  biome: biomeAt,
+  wet: depAt,
+  hot: hotAt,
+  solid: (x, z, r) => bump2(x, z, r, false, false),
+  cbump: (x, z, r) => roomBump(x, z, r),
+  dry: dryAt,
+  /** Chỗ quái không bén mảng: quanh vườn nhà, trong làng, trong nhà tự ghép. */
+  safe: (x, z) => hypot(x, z) < 78 || !!villageNear(x, z, 16) || (frames.length > 0 && covers(x, z, 4)),
+  wall: wallAt,
+  inside: () => inside,
+  cav: () => cav,
+  toW,
+  away,
+  low: () => ql > 1,
+  yard: () => yard,
+  playing: () => playing && !sleeping,
+  mates: () => coop.foes(),
+  net: {
+    on: () => coop.net.on,
+    my: () => coop.net.my,
+    hit: (...a) => coop.net.hit(...a),
+    mobs: (r) => coop.net.mobs(r),
+  },
+  camps: () => camps,
+});
+camps = makeCamps({ G: () => G, me, mobs, fight, SFX, burst, float, toast, prize, ui, bump, swing, goods, enough, spend, inside: () => inside });
+secret = makeSecret({ G: () => G, me, scene, SFX, burst, prize, gear: fight.gear, bump, swing });
+/** Lần đầu bị quái để ý thì chỉ cách đánh. */
+function warHint(dt) {
+  if (G.hq || !fight.hot(12)) return;
+  G.hq = 1;
+  toast(touch ? 'Bấm ô Vũ khí rồi bấm Làm để đánh' : 'Phím 0 cầm vũ khí, E đánh, Q né, H ăn', 'Quái vật!', IC.vk);
+}
 window.baopaddy = window.vuon = {
   get G() {
     return G;
   },
+  get sel() {
+    return sel;
+  },
+  needs,
+  settings,
+  feedOf,
+  drinkOf,
+  WELLS,
+  waterNear,
   me,
   pets,
   VILLAGES,
@@ -5869,6 +6626,35 @@ window.baopaddy = window.vuon = {
   draw,
   bufA,
   nearSolid,
+  solidsNear,
+  solidSrc,
+  fight,
+  mobs,
+  camps,
+  secret,
+  chestsOf,
+  HIDE,
+  ARMNEED,
+  giapNeed,
+  HONNEED,
+  defOf,
+  ARMS,
+  GIAP,
+  QUAI,
+  TOC,
+  DAN,
+  gearLook,
+  foeFirst,
+  today,
+  dryAt,
+  campCol,
+  VK,
+  ORES,
+  TIERS,
+  QUEST,
+  UPNEED,
+  MINES,
+  oreOf,
   nearStump,
   young,
   sown,
@@ -5891,6 +6677,34 @@ window.baopaddy = window.vuon = {
   STALLS,
   haveX,
   giveX,
+  wilds: updateWilds,
+  places: (x, z) => updatePlaces(0, tt, night, x, z, 1),
+  cavOf,
+  LOOT,
+  SPOTS,
+  heroTools,
+  travel,
+  hotAt,
+  upgrade,
+  GIANTS,
+  terrain: updateTerrain, // dựng các ô đất quanh một chỗ: terrain(x, z, số ô)
+  /** Máy quay tự do để chụp ảnh thử: đứng ở a nhìn về b, sương xa far mét. */
+  eye(a, b, far) {
+    cam.position.set(...a);
+    cam.lookAt(...b);
+    moveWater(a[0], a[2]);
+    sky.position.copy(cam.position);
+    daylight(G.h);
+    travel.view(cam, { inside, night, wet, sky, sun, hemi, lamp: PL[PL.length - 1] });
+    moveHills(cam.position.x, cam.position.z, !travel.under());
+    if (far) {
+      scene.fog.near = far * 0.4;
+      scene.fog.far = far;
+    }
+    U.pd.value = -1;
+    post.render();
+  },
+  map: mapCanvas,
   grove: (up) => (up && palGrove(), [...grove]),
   packYard: () => packYard(G, stage, young),
   startPlant,

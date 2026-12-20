@@ -20,8 +20,10 @@ import {
   grp,
   CLS,
   C,
+  bake,
 } from './kit.js';
-import { mk, fur } from './materials.js';
+import { mk, fur, vm } from './materials.js';
+import { TIERS } from './data.js';
 
 const eye = (x, y, z, s = 1) => {
   const o = x > 0 ? 1 : -1;
@@ -354,6 +356,25 @@ export function capy() {
 
 /** Gắn các dụng cụ cầm tay (cuốc, rìu, cuốc chim, cần câu, bình tưới) vào nhóm hold; chỉ hiện cái đang chọn. */
 export function toolSet(hold) {
+  for (const k of Object.keys(TOOLG)) {
+    const m = mk(TOOLG[k](), vm);
+    m.name = k;
+    hold.add(m);
+  }
+}
+/** Đổi dụng cụ trong nhóm hold theo bậc { hoe, can, axe, pick, rod } (TIERS trong data.js). Hình đã dựng thì dùng lại. */
+const tierG = {};
+export function toolTiers(hold, T) {
+  for (const m of hold.children) {
+    const t = T[m.name];
+    if (t == null || m.userData.t === t) continue;
+    m.userData.t = t;
+    m.geometry = tierG[m.name + t] ||= bake(TOOLG[m.name](TIERS[t], t));
+  }
+}
+const TOOLG = Object.fromEntries(['hoe', 'can', 'axe', 'pick', 'rod'].map((k) => [k, (t, n) => toolParts(t, n)[k]]));
+/** Hình các dụng cụ; tier bỏ trống là đồ sắt của dân làng. */
+function toolParts(tier, lv) {
   const H = part(
       limbTube(
         [
@@ -367,20 +388,28 @@ export function toolSet(hold) {
         14,
         10,
       ),
-      '#b5763f',
+      lv == 5 ? '#f2ead8' : lv == 4 ? '#8a3f2a' : '#b5763f',
     ),
-    S = '#aebecb',
-    S2 = '#e5eef4';
+    S = tier ? tier.c[0] : '#aebecb',
+    S2 = tier ? tier.c[1] : '#e5eef4',
+    K = tier ? tier.c[2] : '#6b7681',
+    MC = tier ? (lv ? CLS.gloss : CLS.wood) : undefined, // loại vật liệu phần lưỡi
+    // đồ quý có khâu, núm cán và viên đá
+    deco = (y) =>
+      lv >= 3
+        ? [part(cyl(0.034, 0.034, 0.03, 12), S, [0, 0.3, 0.062], undefined, undefined, 8), part(cyl(0.034, 0.034, 0.03, 12), S, [0, -0.1, 0.064], undefined, undefined, 8), part(sph(0.036, 12, 10), S2, [0, -0.31, 0.06], undefined, undefined, 8), part(new T3.OctahedronGeometry(0.036), lv == 3 ? '#2f6fd8' : lv == 4 ? '#c81e3c' : '#eafdff', [0, y, 0.105], undefined, undefined, 8)]
+        : [];
   const tl = {
     hoe: [
       H,
-      part(cyl(0.036, 0.036, 0.09), '#6b7681', [0, 0.72, 0.06], undefined, undefined, 8),
-      part(box(0.21, 0.02, 0.26, 0.008), S, [0, 0.69, 0.2], [0.35, 0, 0]),
-      part(box(0.21, 0.012, 0.05, 0.005), S2, [0, 0.643, 0.325], [0.35, 0, 0]),
+      part(cyl(0.036, 0.036, 0.09), K, [0, 0.72, 0.06], undefined, undefined, 8),
+      part(box(0.21, 0.02, 0.26, 0.008), S, [0, 0.69, 0.2], [0.35, 0, 0], undefined, MC),
+      part(box(0.21, 0.012, 0.05, 0.005), S2, [0, 0.643, 0.325], [0.35, 0, 0], undefined, MC),
+      ...deco(0.72),
     ],
     axe: [
       H,
-      part(box(0.05, 0.11, 0.12, 0.012), '#6b7681', [0, 0.67, 0.07], undefined, undefined, 8),
+      part(box(0.05, 0.11, 0.12, 0.012), K, [0, 0.67, 0.07], undefined, undefined, 8),
       part(
         warp(box(0.035, 0.2, 0.17, 0.008), (v) => {
           const k = (v.z + 0.085) / 0.17;
@@ -389,12 +418,16 @@ export function toolSet(hold) {
         }),
         S,
         [0, 0.67, 0.2],
+        undefined,
+        undefined,
+        MC,
       ),
-      part(box(0.008, 0.25, 0.02, 0.003), S2, [0, 0.67, 0.288]),
+      part(box(0.008, 0.25, 0.02, 0.003), S2, [0, 0.67, 0.288], undefined, undefined, MC),
+      ...deco(0.67),
     ],
     pick: [
       H,
-      part(cyl(0.036, 0.036, 0.09), '#6b7681', [0, 0.7, 0.06], undefined, undefined, 8),
+      part(cyl(0.036, 0.036, 0.09), K, [0, 0.7, 0.06], undefined, undefined, 8),
       part(
         limbTube(
           [
@@ -409,7 +442,14 @@ export function toolSet(hold) {
           8,
         ),
         S,
+        undefined,
+        undefined,
+        undefined,
+        MC,
       ),
+      part(cone(0.016, 0.09, 8), S2, [0, 0.6, -0.235], [-2.6, 0, 0], undefined, MC),
+      part(cone(0.014, 0.09, 8), S2, [0, 0.645, 0.33], [2.1, 0, 0], undefined, MC),
+      ...deco(0.7),
     ],
     rod: [
       part(
@@ -425,9 +465,13 @@ export function toolSet(hold) {
           16,
           6,
         ),
-        '#9a6235',
+        lv ? S : '#9a6235',
+        undefined,
+        undefined,
+        undefined,
+        lv ? MC : undefined,
       ),
-      part(cyl(0.05, 0.05, 0.06, 12), '#5e3820', [0.05, 0.05, 0.1], [0, 0, PI / 2]),
+      part(cyl(0.05, 0.05, 0.06, 12), tier ? K : '#5e3820', [0.05, 0.05, 0.1], [0, 0, PI / 2]),
     ],
     can: [
       part(
@@ -443,12 +487,12 @@ export function toolSet(hold) {
           ],
           32,
         ),
-        '#5fb0d6',
+        tier ? S : '#5fb0d6',
         [0, -0.12, 0.1],
       ),
-      part(torus(0.152, 0.009), '#3f86ad', [0, -0.2, 0.1], [PI / 2, 0, 0]),
-      part(torus(0.148, 0.009), '#3f86ad', [0, -0.08, 0.1], [PI / 2, 0, 0]),
-      part(torus(0.12, 0.014, 8, 24, PI), '#3f86ad', [0, 0.02, 0.1]),
+      part(torus(0.152, 0.009), tier ? K : '#3f86ad', [0, -0.2, 0.1], [PI / 2, 0, 0]),
+      part(torus(0.148, 0.009), tier ? K : '#3f86ad', [0, -0.08, 0.1], [PI / 2, 0, 0]),
+      part(torus(0.12, 0.014, 8, 24, PI), tier ? K : '#3f86ad', [0, 0.02, 0.1]),
       part(
         limbTube(
           [
@@ -462,16 +506,12 @@ export function toolSet(hold) {
           12,
           12,
         ),
-        '#5fb0d6',
+        tier ? S : '#5fb0d6',
       ),
       part(cone(0.065, 0.07, 20), '#f6bd3a', [0, 0.105, 0.525], [-2.4, 0, 0]),
     ],
   };
-  for (const k in tl) {
-    const m = mk(tl[k]);
-    m.name = k;
-    hold.add(m);
-  }
+  return tl;
 }
 
 // Lưng trâu ở chỗ ngồi cao 1,69 m, đáy thân capy cách gốc 0,16 m: người cưỡi đặt gốc cao hơn trâu 1,55 m.

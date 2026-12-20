@@ -8,19 +8,21 @@
 //   hi  { v, n, l }        khách -> chủ: xin vào, kèm tên và bộ đồ (look)
 //   all { you, m: [...] }  chủ -> khách mới: số của khách, danh sách người đang có (kèm vị trí cuối)
 //   hi  { i, n, l }        chủ -> mọi người: có người mới
-//   s   { i, ts, x, y, z, r, v, f, k, g }  vị trí, hướng, tốc độ, cờ dáng (xem mates.js), dụng cụ, đang ghé vườn của ai (-1 là vườn mình)
+//   s   { i, ts, x, y, z, r, v, f, k, q, g }  vị trí, hướng, tốc độ, cờ dáng (xem mates.js), dụng cụ, bậc dụng cụ, đang ghé vườn của ai (-1 là vườn mình)
 //   l   { i, n, l }        đổi tên hoặc bộ đồ
 //   n   { i, id, c, of, x, z, a, y, r }  một căn nhà tự ghép, chia thành of phần (phần thứ c), r: các dòng của pack() trong frame.js.
 //                          of = 0: căn nhà đó không còn. Chủ phòng giữ lại để gửi cho người vào sau.
 //   v   { i, r }           vườn: các dòng vừa đổi của packYard() trong yard.js. Chủ phòng giữ lại để gửi cho người vào sau.
 //   w   { i, to, k }       tưới giúp ô k trong vườn của bạn số to
 //   e   { i, k, m }        biểu cảm số k trong EMOTES (emotes.js), hoặc k = -1 và câu nhắn m
+//   m   { i, r }           quái vật do máy số i điều khiển, mỗi con một dòng (pack() trong mobs.js), gửi khoảng 6 lần một giây
+//   h   { i, to, id, d, kx, kz, e }  người số i đánh trúng con quái id của người số to: mất d máu, bị đẩy lùi, nguyên tố e
 //   p   {}                 còn sống (2 giây một lần)
 //   bye { i }              có người rời phòng
 //   full, ver              phòng đã đủ người / khác phiên bản
 import { Peer } from 'peerjs';
 
-export const PROTO = 5, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
+export const PROTO = 7, // đổi khi đổi kiểu tin nhắn: bản cũ được báo tải lại trang
   MAXP = 8; // tối đa người trong một phòng, kể cả chủ phòng
 export const MAXH = 30; // mỗi người gửi tối đa chừng này căn nhà
 const PARTS = 4,
@@ -50,8 +52,8 @@ function server() {
 
 // Chỉ chép những trường biết trước: tin từ máy khác có thể là bất cứ gì
 const num = (v) => (Number.isFinite(+v) ? +v : 0);
-const cleanS = (d) => ({ t: 's', ts: num(d.ts), x: num(d.x), y: num(d.y), z: num(d.z), r: num(d.r), v: num(d.v), f: num(d.f) | 0, k: num(d.k) | 0, g: Number.isInteger(d.g) ? d.g : -1 });
-const LOOKK = ['sp', 'hat', 'top', 'acc', 'c1', 'c2', 'c3', 'hair', 'hc', 'sk'];
+const cleanS = (d) => ({ t: 's', ts: num(d.ts), x: num(d.x), y: num(d.y), z: num(d.z), r: num(d.r), v: num(d.v), f: num(d.f) | 0, k: num(d.k) | 0, q: Math.min(119, Math.max(0, num(d.q) | 0)), g: Number.isInteger(d.g) ? d.g : -1 });
+const LOOKK = ['sp', 'hat', 'top', 'acc', 'c1', 'c2', 'c3', 'hair', 'hc', 'sk', 'gi'];
 const cleanL = (l) => Object.fromEntries(LOOKK.filter((k) => l && (typeof l[k] == 'string' || typeof l[k] == 'number')).map((k) => [k, String(l[k]).slice(0, 12)]));
 const cleanR = (q) => (Array.isArray(q) ? q.slice(0, 5).map((v) => (typeof v == 'string' ? v.slice(0, 14) : num(v))) : []);
 const cleanH = (d, i) => ({
@@ -74,6 +76,18 @@ const cleanY = (d, i) => ({
     .filter((q) => Array.isArray(q) && typeof q[0] == 'string')
     .map((q) => q.slice(0, 8).map((v) => (typeof v == 'string' ? v.slice(0, 16) : num(v)))),
 });
+const MROWS = 24,
+  lim = (v, m) => Math.min(m, Math.max(-m, num(v)));
+/** Các dòng quái: 13 số và khóa trại. */
+const cleanB = (d, i) => ({
+  t: 'm',
+  i,
+  r: (Array.isArray(d.r) ? d.r : [])
+    .slice(0, MROWS)
+    .filter(Array.isArray)
+    .map((q) => [...Array.from({ length: 13 }, (_, j) => lim(q[j], 1e6)), typeof q[13] == 'string' ? q[13].slice(0, 8) : '']),
+});
+const cleanT = (d, i) => ({ t: 'h', i, id: num(d.id) | 0, d: Math.min(400, Math.max(1, num(d.d) | 0)), kx: lim(d.kx, 14), kz: lim(d.kz, 14), e: typeof d.e == 'string' ? d.e.slice(0, 4) : '' });
 const cleanE = (d, i) => ({ t: 'e', i, k: Number.isInteger(d.k) && d.k >= 0 && d.k < 50 ? d.k : -1, m: cleanM(d.m) });
 export const MAXM = 80; // câu nhắn dài tối đa
 /** Câu nhắn: bỏ chữ điều khiển, chữ đảo chiều; dấu chồng quá dày (làm chữ tràn cả màn hình) thì bớt. */
@@ -109,7 +123,7 @@ function why(e) {
 
 /**
  * on: { status(chữ, hỏng), open(mã, số của mình, chủ phòng?), hi(số, {n, l}, có từ trước?), state(số, s), look(số, {n, l}),
- *   home(số, mã nhà, nhà hoặc null), yard(số, các dòng), aid(số, ô vừa được tưới giúp), emo(số, { k, m }), bye(số), close() }
+ *   home(số, mã nhà, nhà hoặc null), yard(số, các dòng), aid(số, ô vừa được tưới giúp), mobs(số, các dòng quái), hit(số, { id, d, kx, kz, e }), emo(số, { k, m }), bye(số), close() }
  * Số của chủ phòng là 0, khách được đánh 1, 2, 3... theo thứ tự vào.
  */
 export function makeNet(on) {
@@ -163,6 +177,13 @@ export function makeNet(on) {
       to = num(d.to) | 0;
     if (to == 0) on.aid(i, k);
     else if (kids.has(to)) send1(kids.get(to).c, { t: 'w', i, k });
+  }
+  /** Đánh trúng quái: chuyển tới máy đang điều khiển con đó. */
+  function smite(i, d) {
+    const to = num(d.to) | 0,
+      m = cleanT(d, i);
+    if (to == 0) on.hit(i, m);
+    else if (kids.has(to)) send1(kids.get(to).c, m);
   }
   function reset() {
     clearInterval(tick);
@@ -253,6 +274,13 @@ export function makeNet(on) {
         on.yard(q.k, m.r);
       } else if (d.t == 'w') {
         if (calm(q, 'aids', 25)) aid(q.k, d);
+      } else if (d.t == 'm') {
+        if (!calm(q, 'mobs', 60)) return;
+        const m = cleanB(d, q.k);
+        toAll(m, q);
+        on.mobs(q.k, m.r);
+      } else if (d.t == 'h') {
+        if (calm(q, 'hits', 90)) smite(q.k, d);
       } else if (d.t == 'e') {
         const m = cleanE(d, q.k);
         if ((m.k < 0 && !m.m) || !calm(q)) return;
@@ -332,6 +360,8 @@ export function makeNet(on) {
         else if (d.t == 'n') keep(num(d.i), cleanH(d, num(d.i)));
         else if (d.t == 'v') on.yard(num(d.i), cleanY(d).r);
         else if (d.t == 'w') on.aid(num(d.i), typeof d.k == 'string' ? d.k : '');
+        else if (d.t == 'm') on.mobs(num(d.i), cleanB(d).r);
+        else if (d.t == 'h') on.hit(num(d.i), cleanT(d));
         else if (d.t == 'e') on.emo(num(d.i), cleanE(d, num(d.i)));
         else if (d.t == 'bye') homes.delete(num(d.i)), on.bye(num(d.i));
       });
@@ -380,6 +410,22 @@ export function makeNet(on) {
     if (host) aid(0, { to, k });
     else send1(up, { t: 'w', to, k });
   }
+  let hush = true; // lần trước không có con quái nào: khỏi gửi tin trống hoài
+  /** Gửi quái của mình cho cả phòng. */
+  function mobs(r) {
+    if (!peer || my < 0 || (hush && !r.length)) return;
+    hush = !r.length;
+    const m = cleanB({ r }, host ? 0 : my);
+    if (host) toAll(m);
+    else send1(up, m);
+  }
+  /** Mình đánh trúng con quái id của người số to. */
+  function hit(to, id, d, kx, kz, e) {
+    if (!peer || my < 0) return;
+    const m = { t: 'h', to, id, d, kx, kz, e };
+    if (host) smite(0, m);
+    else send1(up, m);
+  }
   function leave() {
     const was = !!peer;
     reset();
@@ -392,6 +438,8 @@ export function makeNet(on) {
     home,
     yard,
     water,
+    mobs,
+    hit,
     leave,
     get code() {
       return code;

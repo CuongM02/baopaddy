@@ -46,7 +46,7 @@ export { H, dirt, T, tk, POND, PR, FIRE, HOUSE, SHOP, BARN };
 
 export const touch = matchMedia('(pointer:coarse)').matches;
 export const scene = new T3.Scene(),
-  cam = new T3.PerspectiveCamera(48, 1, 0.1, 1400);
+  cam = new T3.PerspectiveCamera(48, 1, 0.1, 1700);
 scene.fog = new T3.Fog(0xffffff, 45, 250);
 cam.layers.enable(1); // lớp 1: cỏ, không vẽ vào mặt nước phản chiếu
 export const hemi = new T3.HemisphereLight(0xffffff, 0x888866, 1),
@@ -194,8 +194,16 @@ scene.add(water);
 // núi ở rất xa: không dùng sương mù thường mà tự pha về màu chân trời
 const HZ = { value: null };
 const farM = std(
-  { vertexColors: true, fog: false },
-  { ...MASKS.detail, u: { uHz: HZ }, fh: MASKS.FN + 'uniform vec3 uHz;', color: MASKS.detail.color + 'diffuseColor.rgb=mix(diffuseColor.rgb,uHz*.75,.55);' },
+  { vertexColors: true },
+  {
+    ...MASKS.detail,
+    u: { uHz: HZ },
+    vh: MASKS.detail.vh + 'varying float vHy;',
+    v: MASKS.detail.v + 'vHy=position.y;',
+    fh: MASKS.FN + 'uniform vec3 uHz;varying float vHy;',
+    color: MASKS.detail.color + 'diffuseColor.rgb=mix(diffuseColor.rgb,uHz*.75,.5);',
+    fog: 'gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,mix(1.,.3,smoothstep(25.,230.,vHy)));', // chân núi tan vào chân trời
+  },
 );
 export const skyU = {
   a: { value: C(0) },
@@ -220,6 +228,12 @@ const skyMat = new T3.ShaderMaterial({
 export const sky = new T3.Mesh(new T3.SphereGeometry(1000, 40, 24), skyMat);
 HZ.value = skyU.b.value;
 scene.add(sky);
+/** Núi ngoài chân trời: dời theo người chơi một phần, đi đâu cũng thấy ở xa, không lại gần được. */
+let hills = null;
+export const moveHills = (x, z, show = true) => {
+  hills.position.set(x * 0.8, 0, z * 0.8);
+  hills.visible = show;
+};
 const envScene = new T3.Scene(),
   envG = new T3.Mesh(new T3.CircleGeometry(900, 24).rotateX(-PI / 2), new T3.MeshBasicMaterial());
 envG.position.y = -6;
@@ -266,9 +280,13 @@ export function refreshEnv(gl) {
       K.set([c.r, c.g, c.b], j * 3);
     }
     g.setAttribute('color', new T3.BufferAttribute(K, 3));
-    L.push(part(g, null, [cos(a) * r, h / 2 + 1, sin(a) * r], [0, 0, 0], [1, 1, 1], CLS.plain));
+    // núi xa đứng ngoài bản đồ; phía đông là biển nên núi bên đó lùi sang dãy thứ hai phía tây
+    const ea = cos(a) > 0.15,
+      far = ea ? 1.95 : 1.7;
+    L.push(part(g, null, [(ea ? -1 : 1) * cos(a) * r * far, h * 0.62 - 40, sin(a) * r * far], [0, 0, 0], [3.4, 1.5, 3.4], CLS.plain));
   }
-  scene.add(mk(L, farM, false));
+  scene.add((hills = mk(L, farM, false)));
+  hills.frustumCulled = false;
 }
 
 // ---------- nhà cửa ----------

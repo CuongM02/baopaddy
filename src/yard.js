@@ -16,7 +16,7 @@ export const HOMER = 46; // trong khoảng này quanh nhà sàn là đất vư�
 const MAXT = 3000, // số ô nhiều nhất nhận của một người
   MAXC = 400,
   GROWN = [0.05, 0.3, 0.7, 1], // giai đoạn lớn -> mức lớn của cây trồng
-  FLAT = new Set(['path', 'fence', 'lamp', 'fire', 'tent', 'rock', 'log', 'weed', 'ghe', 'chau', 'bu', 'gieng', 'nhacho', 'lo', 'ban']);
+  FLAT = new Set(['path', 'fence', 'lamp', 'fire', 'tent', 'rock', 'log', 'weed', 'ghe', 'chau', 'bu', 'gieng', 'nhacho', 'lo', 'ban', 'loluyen']);
 const own = (o, k) => typeof k == 'string' && Object.prototype.hasOwnProperty.call(o, k),
   num = (v, a, b) => min(b, max(a, Number.isFinite(v) ? v : 0)),
   r2 = (v) => Math.round(v * 100) / 100;

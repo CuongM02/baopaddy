@@ -4,19 +4,29 @@
 // Biểu cảm và câu nhắn (phím T, Enter) cũng ở đây, dáng của từng biểu cảm nằm trong emotes.js.
 // Vườn của bạn bè (yard.js): máy nào cũng gửi vườn của mình (sendYard), mỗi người bạn giữ một vườn m.Y; ghé vườn ai thì main.js vẽ vườn đó.
 // Nhà tự ghép của bạn bè cũng hiện ở đây: máy nào cũng gửi G.st của mình (sendHomes), luật nằm ở cuối frame.js.
-import { $, PI, sin, cos, abs, min, hypot, lerp, sm, V } from './kit.js';
+import { $, PI, sin, cos, abs, min, max, hypot, clamp, lerp, sm, V } from './kit.js';
 import { ITEMS, WEAR, FABRIC, IC } from './data.js';
 import { chibi, SPECIES, LOOK0, SKIN, HAIRC, HAIRS } from './folk.js';
-import { buffalo, RIDEY } from './characters.js';
+import { buffalo, RIDEY, toolTiers } from './characters.js';
+import { BOATS, boatMesh, floatBoat, boatPose, divePose, flyPose, helmet } from './boats.js';
+import { lacBird } from './birds.js';
+import { MINES } from './lands.js';
+import { MOUTH } from './cave.js';
 import { biomeAt, BIOMES, villageNear } from './terrain.js';
 import { makeNet, cleanCode, cleanN, cleanM, calm, MAXP, MAXH, MAXM, ROWS, localPeer } from './net.js';
 import { newYard, applyYard } from './yard.js';
 import { EMOTES, PHRASES, emote } from './emotes.js';
 import { SFX } from './sound.js';
+import { ARMS, ARMK, HON } from './wardata.js';
+import { armTiers, armPose, armRest, rollPose, downPose } from './arms.js';
 import { frames, ghosts, pack, unpack, setPal, palGone, checkPals, ghostAt, floorAt } from './frame.js';
 
 // Cờ dáng trong tin 's'
-export const F = { ride: 1, sit: 2, swim: 4, air: 8, rise: 16, act: 32, pet: 64, fish: 128, held: 256, in: 512 };
+export const F = { ride: 1, sit: 2, swim: 4, air: 8, rise: 16, act: 32, pet: 64, fish: 128, held: 256, in: 512, thung: 1024, buom: 2048, dive: 4096, fly: 8192, mu: 16384, atk: 32768, roll: 65536, down: 131072 };
+// vũ khí đang cầm gói trong một số: món * 6 + bậc, cộng 24 cho mỗi loại tim nguyên tố
+const HONK = ['', ...Object.keys(HON)],
+  packArm = (G) => ARMK.indexOf(G.wk) * 6 + G.arm[G.wk] + 24 * HONK.indexOf(G.kham[G.wk] || ''),
+  openArm = (q) => ({ k: ARMK[((q % 24) / 6) | 0], t: q % 6, h: HONK[(q / 24) | 0] });
 const DELAY = 130, // ms vẽ trễ so với tin mới nhất
   SEND = 100, // ms giữa hai lần gửi vị trí
   HOMES = 400, // ms giữa hai lần xem nhà mình có gì đổi để gửi
@@ -26,6 +36,7 @@ const DELAY = 130, // ms vẽ trễ so với tin mới nhất
   TAGY = 1.62, // bảng tên ngay trên chóp nón
   SAYT = 6500, // ms câu nhắn hiện trên đầu
   LOGT = 12000, // ms câu nhắn nằm lại ở góc trái
+  DEEP = -70, // thấp hơn thế này là đang ở trong hang, hầm mỏ (lòng hang nằm ở -90)
   HEAR = 30, // biểu cảm của bạn ở trong khoảng này (mét) thì nghe tiếng
   NAMEKEY = 'baopaddy-name';
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -48,13 +59,15 @@ export function cleanLook(l) {
     if (Number.isInteger(v) && v >= 0 && v < P.length) o[c] = v;
   }
   if (own(HAIRS, l.hair)) o.hair = l.hair;
+  if (/^[0-5-]{4}$/.test(l.gi)) o.gi = l.gi; // áo giáp: bậc của mũ, áo, quần, giày
   return o;
 }
 
 /**
  * o: { scene, cam, st() -> { G, me, hero, sel, inside, held, playing }, warp(x, z, y) -> đã tới chưa, toast(chữ nhỏ, chữ lớn, icon),
  *   homes(): nhà của bạn bè vừa đổi, rows(): vườn mình viết thành các dòng, yard(số, có gì đổi): vườn của bạn vừa đổi,
- *   visit(số hoặc null) -> đã tới chưa, aid(số, ô): bạn vừa tưới giúp }. st().cut: { F, y } khung nhà và độ cao đang bị cắt trần (stepFrames)
+ *   visit(số hoặc null) -> đã tới chưa, aid(số, ô): bạn vừa tưới giúp,
+ *   mobs(số, các dòng quái hoặc null), hit(đòn bạn đánh vào quái của mình) }. st().cut: { F, y } khung nhà và độ cao đang bị cắt trần (stepFrames)
  */
 export function makeCoop(o) {
   const { scene, cam } = o,
@@ -94,6 +107,7 @@ export function makeCoop(o) {
     m.av.root.visible = false;
     scene.add(m.av.root);
     m.tool = -1;
+    m.helm = null;
     m.col = FABRIC[m.l.c1] || FABRIC[0];
     m.tag.firstChild.style.background = m.col;
   }
@@ -106,7 +120,7 @@ export function makeCoop(o) {
       tag.hidden = true;
       tag.append(document.createElement('i'), document.createElement('span'));
       tags.append(tag);
-      m = { k, n: '', l: null, av: null, buf: null, tag, bub: null, em: null, Y: newYard(), g: -1, snaps: [], off: null, ph: 0, bph: 0, sw: 0, tool: -1, s: null };
+      m = { k, n: '', l: null, av: null, buf: null, boats: {}, helm: null, lac: null, lph: 0, vy: 0, yy: null, tag, bub: null, em: null, Y: newYard(), g: -1, snaps: [], off: null, ph: 0, bph: 0, sw: 0, tool: -1, s: null };
       mates.set(k, m);
       if (!old) say('Bạn mới vào phòng', q.n || 'Một bạn mới');
     }
@@ -128,6 +142,7 @@ export function makeCoop(o) {
     const m = mates.get(k);
     if (!m) return;
     mates.delete(k);
+    o.mobs(k, null);
     for (const [key, q] of pend) if (q[0] == k) pend.delete(key);
     palGone(who(k));
     o.yard(k, null);
@@ -135,6 +150,8 @@ export function makeCoop(o) {
     scene.remove(m.av.root);
     m.av.root.traverse((q) => q.geometry && !q.geometry.isInstancedBufferGeometry && q.geometry.dispose());
     if (m.buf) scene.remove(m.buf.root);
+    if (m.lac) scene.remove(m.lac);
+    for (const q in m.boats) scene.remove(m.boats[q]);
     m.tag.remove();
     pop(m);
     const r = rows.get(k);
@@ -225,7 +242,7 @@ export function makeCoop(o) {
     if (rt >= b.ts || hypot(b.x - a.x, b.z - a.z) > 20) return b; // dịch chuyển xa thì nhảy thẳng tới
     const u = (rt - a.ts) / (b.ts - a.ts),
       n = u < 0.5 ? a : b;
-    return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u), r: a.r + wrapA(b.r - a.r) * u, v: lerp(a.v, b.v, u), f: n.f, k: n.k };
+    return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), z: lerp(a.z, b.z, u), r: a.r + wrapA(b.r - a.r) * u, v: lerp(a.v, b.v, u), f: n.f, k: n.k, q: n.q };
   }
   /** Dáng giống capy của mình trong step() ở main.js: đi, chạy, vung dụng cụ, bơi, bế thú, câu, cưỡi, ngồi, nhảy. */
   function pose(m, s, dt, t) {
@@ -241,13 +258,19 @@ export function makeCoop(o) {
     a.body.position.y = abs(cos(m.ph)) * 0.07 * w + sin(t * 2.2) * 0.008;
     a.body.rotation.set(w * 0.1, 0, q * 0.035 * w);
     a.head.rotation.set(sin(t * 1.4) * 0.025 - w * 0.04, sin(t * 0.6) * 0.1 * (1 - w), 0);
-    a.hold.visible = !(f & (F.ride | F.sit | F.swim | F.held));
+    a.hold.visible = !(f & (F.ride | F.sit | F.swim | F.held | F.dive | F.fly)) && (!(f & (F.thung | F.buom)) || !!(f & F.fish));
     a.hold.rotation.x = 0.5;
-    if (s.k != m.tool) {
+    if (s.k != m.tool || s.q != m.q) {
       m.tool = s.k;
-      const it = ITEMS[s.k];
-      for (const c of a.hold.children) c.visible = !!it && c.name == it.k;
+      m.q = s.q;
+      const it = ITEMS[s.k],
+        w = (m.wp = it && it.k == 'vk' ? openArm(s.q) : null),
+        k = w ? w.k : it && it.k;
+      for (const c of a.hold.children) c.visible = !!k && c.name == k;
+      if (w) armTiers(a.hold, { [w.k]: w.t }, w.h ? { [w.k]: w.h } : {});
+      else if (it) toolTiers(a.hold, { [it.k]: min(5, s.q) });
     }
+    a.body.position.z = 0;
     if (f & F.pet) a.aR.rotation.x = -1.9 + sin(t * 14) * 0.25;
     else if (f & F.act) {
       // giữ E thì cờ bật liên tục: vung lặp lại mỗi 0,46 giây như nhân vật thật
@@ -270,6 +293,16 @@ export function makeCoop(o) {
       a.aR.rotation.set(-1.25, 0, -0.25);
     }
     if (f & F.fish) a.aR.rotation.x = -0.9;
+    // đánh, lộn né, xỉu: cùng dáng với nhân vật của mình (arms.js)
+    if (f & F.atk && m.wp) {
+      m.at = (m.at || 0) + dt;
+      const u = m.at / ARMS[m.wp.k].t;
+      armPose(a, m.wp.k, (u | 0) % 2, u % 1);
+    } else if (m.at) (m.at = 0), armRest(a);
+    if (f & F.roll) rollPose(a, min(1, (m.rl = (m.rl || 0) + dt) / 0.42));
+    else m.rl = 0;
+    if (f & F.down) downPose(a, min(1, (m.dn = (m.dn || 0) + dt) / 0.6));
+    else m.dn = 0;
     if (f & F.ride) {
       // chân dạng sang hai bên ôm lưng trâu
       a.lL.rotation.set(-0.35, 0, -1.2);
@@ -291,7 +324,15 @@ export function makeCoop(o) {
     }
     if (m.em && !emote(a, m.em, dt, s.v, !!(f & (F.act | F.pet | F.swim | F.fish | F.held | F.air)), !!(f & (F.ride | F.sit)))) m.em = null;
     a.root.position.set(s.x, s.y, s.z);
-    a.root.rotation.y = s.r;
+    a.root.rotation.set(0, s.r, 0, 'YXZ');
+    // lên cao, xuống thấp nhanh chậm ra sao thì tự tính, khỏi phải gửi
+    m.vy = lerp(m.vy, clamp((s.y - (m.yy ?? s.y)) / max(dt, 0.004), -12, 12), min(1, dt * 5));
+    m.yy = s.y;
+    if (f & F.dive) divePose(a, t, hypot(s.v, m.vy) * 0.8, clamp(m.vy * 0.22, -0.8, 0.6));
+    if (f & F.dive && f & F.mu && !m.helm) a.head.add((m.helm = helmet()));
+    if (m.helm) m.helm.visible = !!(f & F.dive);
+    onBoat(m, s, t, dt);
+    onBird(m, s, t, dt);
     // cưỡi trâu: con trâu riêng của bạn, dựng khi cần
     if (f & F.ride) {
       if (!m.buf) scene.add((m.buf = buffalo()).root);
@@ -302,6 +343,49 @@ export function makeCoop(o) {
       b.root.rotation.y = s.r;
       b.legs.forEach((l, i) => (l.rotation.x = sin(m.bph + (i == 0 || i == 3 ? 0 : PI)) * 0.5 * min(1, s.v)));
     } else if (m.buf) m.buf.root.visible = false;
+  }
+  /** Thuyền của bạn: chỉ hiện khi bạn đang ngồi trên đó. Sóng tính tại máy mình nên thuyền và người luôn khớp mặt nước. */
+  function onBoat(m, s, t, dt) {
+    const k = s.f & F.thung ? 'thung' : s.f & F.buom ? 'buom' : '';
+    for (const q in m.boats) m.boats[q].visible = q == k;
+    if (!k) return;
+    const g = (m.boats[k] ||= boatMesh(k)),
+      D = BOATS[k],
+      a = m.av;
+    if (!g.parent) scene.add(g);
+    g.visible = true;
+    const y = floatBoat(g, { k, x: s.x - sin(s.r) * D.sz, z: s.z - cos(s.r) * D.sz, a: s.r, v: s.v }, t, dt),
+      ar = a.aR.rotation.x;
+    boatPose(a, k, t, s.v, g.userData.oar);
+    if (s.f & (F.fish | F.act | F.pet)) a.aR.rotation.set(ar, 0, 0);
+    a.root.position.y = y + D.sy - (k == 'thung' ? 0.1 : 0.44) - D.sz * sin(g.rotation.x);
+    a.root.rotation.x = g.rotation.x;
+    a.root.rotation.z = g.rotation.z;
+  }
+  /** Chim Lạc của bạn: vỗ mạnh khi bay lên hoặc đứng tại chỗ, còn lại lúc vỗ lúc lượn. */
+  function onBird(m, s, t, dt) {
+    const on = !!(s.f & F.fly);
+    if (m.lac) m.lac.visible = on;
+    if (!on) return;
+    if (!m.lac) scene.add((m.lac = lacBird()));
+    const up = m.vy > 1 || s.v < 4,
+      amp = (m.amp = lerp(m.amp ?? 1, up ? 1 : sin(t * 0.5 + m.k) > 0.1 ? 0.6 : 0.12, min(1, dt * 3))),
+      tilt = -clamp(m.vy * 0.04, -0.4, 0.3);
+    m.lph += dt * (up ? 5.4 : 4);
+    m.lac.visible = true;
+    m.lac.userData.F.set(amp, m.lph, 0);
+    m.lac.position.set(s.x, s.y - 0.5 + sin(m.lph + 2) * 0.12 * amp, s.z);
+    m.lac.rotation.set(tilt, s.r, 0, 'YXZ');
+    flyPose(m.av, t);
+    m.av.root.rotation.x = tilt;
+  }
+  /** Giấu nhân vật và mọi thứ bạn đang cưỡi, đang lái. */
+  function veil(m) {
+    if (m.av) m.av.root.visible = false;
+    if (m.buf) m.buf.root.visible = false;
+    if (m.lac) m.lac.visible = false;
+    for (const q in m.boats) m.boats[q].visible = false;
+    m.yy = null;
   }
   const tv = V();
   function tagAt(m, s) {
@@ -428,7 +512,13 @@ export function makeCoop(o) {
     if (me.fish) f |= F.fish;
     if (st.held) f |= F.held;
     if (st.inside) f |= F.in;
-    return { t: 's', ts: Math.round(now), x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(hero.root.rotation.y), v: r2(hypot(me.vx, me.vz)), f, k: st.sel, g: st.yard ?? -1 };
+    if (me.boat) f |= F[me.boat.k] || 0;
+    if (me.dive) f |= F.dive | (st.G.gear.mulan ? F.mu : 0);
+    if (me.fly) f |= F.fly;
+    if (me.atk) f |= F.atk;
+    if (me.roll) f |= F.roll;
+    if (me.down) f |= F.down;
+    return { t: 's', ts: Math.round(now), x: r2(p.x), y: r2(p.y), z: r2(p.z), r: r2(hero.root.rotation.y), v: r2(hypot(me.vx, me.vz)), f, k: st.sel, q: !ITEMS[st.sel] ? 0 : ITEMS[st.sel].k == 'vk' ? packArm(st.G) : st.G.tool[ITEMS[st.sel].k] || 0, g: st.yard ?? -1 };
   }
   function step(dt, t) {
     const st = o.st(),
@@ -462,10 +552,10 @@ export function makeCoop(o) {
     for (const m of mates.values()) {
       const s = sample(m, now);
       m.s = s;
-      const show = !hide && !!s && !(s.f & F.in) && hypot(s.x - st.me.x, s.z - st.me.z) < FAR && Math.abs(s.y - st.me.y) < 45; // người trong hang và người trên núi không thấy nhau
+      const show = !hide && !!s && !(s.f & F.in) && hypot(s.x - st.me.x, s.z - st.me.z) < FAR && s.y < DEEP == st.me.y < DEEP; // người trong hang và người ở ngoài không thấy nhau
       m.av.root.visible = show;
       if (!show) {
-        if (m.buf) m.buf.root.visible = false;
+        veil(m);
         m.tag.hidden = true;
         continue;
       }
@@ -490,8 +580,11 @@ export function makeCoop(o) {
   function doing(s, d) {
     if (!s) return 'đang vào…';
     if (s.f & F.in) return 'đang ở trong nhà';
-    if (s.y < -45) return 'đang ở trong Hang Pha Lê';
-    const a = s.f & F.ride ? 'đang cưỡi trâu' : s.f & F.swim ? 'đang bơi' : s.f & F.fish ? 'đang câu cá' : s.f & F.sit ? 'đang ngồi nghỉ' : '',
+    if (s.y < DEEP) {
+      const M = [{ ...MOUTH, n: 'Hang Pha Lê' }, ...MINES].sort((a, b) => hypot(a.x - s.x, a.z - s.z) - hypot(b.x - s.x, b.z - s.z))[0];
+      return 'đang ở trong ' + M.n;
+    }
+    const a = s.f & F.atk ? 'đang đánh quái' : s.f & F.fly ? 'đang cưỡi Chim Lạc' : s.f & F.dive ? 'đang lặn' : s.f & F.fish ? 'đang câu cá' : s.f & F.buom ? 'đang lái thuyền buồm' : s.f & F.thung ? 'đang chèo thuyền thúng' : s.f & F.ride ? 'đang cưỡi trâu' : s.f & F.swim ? 'đang bơi' : s.f & F.sit ? 'đang ngồi nghỉ' : '',
       m = s.g >= 0 && mates.get(s.g),
       w = s.g == net.my ? 'vườn của bạn' : m ? 'vườn của ' + m.n : where(s.x, s.z);
     return [a, w && 'ở ' + w, d != null && 'cách ' + Math.round(d) + ' m'].filter(Boolean).join(', ');
@@ -579,6 +672,8 @@ export function makeCoop(o) {
     look: (k, q) => (relook(k, q), ui()),
     emo: heard,
     yard: (k, r) => mates.has(k) && o.yard(k, applyYard(mates.get(k).Y, r)),
+    mobs: (k, r) => mates.has(k) && o.mobs(k, r),
+    hit: (k, q) => mates.has(k) && o.hit(q),
     aid: (k, at) => mates.has(k) && o.aid(mates.get(k).n, at),
     home: (k, id, q) => mates.has(k) && pend.set(k + '/' + id, [k, id, q]),
     bye: (k) => {
@@ -686,6 +781,8 @@ export function makeCoop(o) {
     mates,
     esc,
     F,
+    /** Bạn bè cho quái nhắm: ok là đang đi bộ, đánh được; vẫn kể cả người đang bay, đang ở nhà để biết họ ở ngoài trời hay trong hang. */
+    foes: () => [...mates.values()].filter((m) => m.s).map((m) => ({ k: m.k, x: m.s.x, y: m.s.y, z: m.s.z, ok: !(m.s.f & (F.in | F.thung | F.buom | F.dive | F.fly | F.down | F.swim)) && !(m.g >= 0) })),
     /** Chỗ đứng của bạn bè ngoài trời, để cửa nhà tự mở cho họ. */
     feet: () => [...mates.values()].filter((m) => m.s && !(m.s.f & F.in)).map((m) => m.s),
     /** Nhà của bạn bè trên bản đồ: [x, z, màu áo]. */

@@ -2,6 +2,8 @@
 Tự bật máy chủ PeerJS trên máy (node_modules/peer, cổng 9000); hai trang mở với ?peer=127.0.0.1:9000.
 --cloud: dùng máy chủ PeerJS công khai như bản đăng web (cần mạng).
 nha: chỉ thử phần thấy nhà tự ghép của nhau. vuon: chỉ thử phần ghé vườn của nhau.
+quai: chỉ thử phần đánh quái cùng nhau.
+bien: chỉ thử phần thấy nhau đi thuyền, lặn, cưỡi Chim Lạc, cầm dụng cụ kim cương.
 Mít tạo phòng, Xoài vào bằng mã; cả hai đi, nhảy, cưỡi trâu, vào nhà, đổi đồ, ghé nhà tự ghép của nhau, vẫy chào và nhắn tin, rời phòng. Ảnh lưu ở shots/coop_*.png."""
 import os, re, sys, time, socket, shutil, subprocess, pathlib
 from playwright.sync_api import sync_playwright
@@ -34,7 +36,7 @@ try:
         g.route('**/fonts.g**',lambda r:r.abort())
         g.add_init_script("window.requestAnimationFrame=f=>0;try{localStorage.setItem('baopaddy-gfx','1')}catch{}")
         g.goto(url,wait_until='domcontentloaded'); g.wait_for_timeout(500)
-        g.evaluate("document.querySelector('#bPlay').click()"); g.wait_for_timeout(600)
+        g.evaluate("document.querySelector('#bPlay').click()"); g.wait_for_timeout(600); g.evaluate("baopaddy.G.quai=2")
         g.evaluate("n=>{for(let i=0;i<n;i++)baopaddy.step(.05)}",10)
         return g
     def pump(ms,*pages,probe=None):
@@ -73,7 +75,7 @@ try:
     ok(A.evaluate("baopaddy.coop.mates.get(1)?.l.sp")=='meo','Mít thấy Xoài là mèo mặc váy (bộ đồ theo người chơi)')
     ok(B.evaluate("baopaddy.coop.mates.get(0)?.n")=='Mít' and A.evaluate("baopaddy.coop.mates.get(1)?.n")=='Xoài','tên hai bên: '+str(B.evaluate("baopaddy.coop.mates.get(0)?.n"))+' / '+str(A.evaluate("baopaddy.coop.mates.get(1)?.n")))
     # 1a. vườn: Mít cuốc, gieo, xây, trồng cây, nuôi gà; Xoài ghé vườn Mít, tưới giúp, rồi về vườn mình
-    if 'nha' not in sys.argv:
+    if not {'nha','bien','quai'}&set(sys.argv):
         V=A.evaluate("""()=>{const v=baopaddy,G=v.G,me=v.me;for(const k in G.tiles)delete G.tiles[k];G.h=10;G.wx=0;G.sea=1;G.day=9;
           const b=(k,x,z)=>{G.tiles[x+','+z]=k};for(let i=-3;i<4;i++)for(let j=0;j<3;j++)b({t:'soil',w:j==1?0:99999,c:['lua','bi','den'][j],g:j==1?.3:1},i,j);
           b({t:'b',b:'chuong',r:0,w:2,d:2},6,1);for(const [a,c] of [[7,1],[6,2],[7,2]])b({t:'occ',at:'6,1'},a,c);b({t:'b',b:'nhada',r:1,w:3,d:3},-9,2);for(let a=0;a<3;a++)for(let c=0;c<3;c++)if(a||c)b({t:'occ',at:'-9,2'},-9+a,2+c);
@@ -109,6 +111,66 @@ try:
         ok(A.evaluate("!!(baopaddy.inside&&baopaddy.inside.cave)") and A.evaluate(SEE,1) and B.evaluate(SEE,0),'bấm Đến chỗ bạn thì Mít vào hang theo, hai bên thấy nhau'); A.evaluate("()=>{const v=baopaddy;document.querySelector('#coop').hidden=true;[v.me.x,v.me.z]=v.toW(-.9,12.6);v.me.ry=v.inside.a+2.6;v.cam({yaw:v.inside.a+2.7,pitch:.3,dist:7});for(let i=0;i<20;i++)v.step(.05)}"); pump(700,A,B); shot(A,'hang')
         for q in (A,B): q.evaluate("()=>{baopaddy.leaveCave(true);baopaddy.me.x=2;baopaddy.me.z=8;baopaddy.step(.05)}")
         if 'vuon' in sys.argv:
+            for r in res: print(r)
+            print('giây',round(time.time()-t0)); print('LỖI' if errs else 'Không có lỗi',list(dict.fromkeys(errs))[:6]); b.close(); raise SystemExit
+    # 1a2. ra biển: Mít chèo thúng, lái thuyền buồm, lặn, cưỡi Chim Lạc, cầm cuốc chim kim cương; Xoài bơi gần đó nhìn
+    if not {'nha','quai'}&set(sys.argv):
+        VEH="k=>{const m=baopaddy.coop.mates.get(k),s=m&&m.s;if(!s)return null;const B=Object.entries(m.boats).filter(q=>q[1].visible).map(q=>q[0]).join(),g=m.boats[B];return {f:s.f,vis:m.av.root.visible,boat:B,d:g?Math.hypot(g.position.x-s.x,g.position.z-s.z):-1,up:g?m.av.root.position.y-g.position.y:-1,lac:!!(m.lac&&m.lac.visible),helm:!!(m.helm&&m.helm.visible),y:s.y,q:s.q,tool:m.av.hold.children.filter(c=>c.visible).map(c=>c.name+c.userData.t).join(),txt:document.querySelector('#coopL').textContent}}"
+        SEA=[440,60]
+        def sea(js): A.evaluate("()=>{const v=baopaddy,me=v.me,G=v.G,tr=v.travel;G.h=10;G.wx=0;G.sea=1;"+js+"}")
+        sea("Object.assign(G.gear,{thung:1,buom:1,mulan:1});G.tool.pick=5;v.heroTools();v.pick(3);me.x=2;me.z=9")
+        B.evaluate("()=>{const v=baopaddy;v.G.h=10;v.G.wx=0;v.G.sea=1;v.me.x=4.4;v.me.z=9;v.coop.open?.();document.querySelector('#coop').hidden=false}"); pump(900,A,B)
+        q=B.evaluate(VEH,0); ok(q and q['q']==5 and q['tool']=='pick5','Xoài thấy Mít cầm cuốc chim kim cương: '+str(q and q['tool']))
+        B.evaluate("()=>{const v=baopaddy;v.me.x=452;v.me.z=63;v.terrain(452,63,99);v.cam({yaw:1.2,pitch:.2,dist:8})}")
+        for k,n in (('thung','chèo thuyền thúng'),('buom','lái thuyền buồm')):
+            sea("tr.quit();me.x=440;me.z=56;v.terrain(440,60,99);G.boat={k:'%s',x:440,z:58,a:.9};tr.load();tr.board()"%k); pump(1500,A,B); q=B.evaluate(VEH,0)
+            ok(q and q['vis'] and q['boat']==k and q['d']<2.4 and 0<q['up']<1.2 and n in q['txt'],f"Xoài thấy Mít {n}: {({x:q[x] for x in ('boat','d','up')} if q else q)}")
+            B.evaluate("()=>{document.querySelector('#coop').hidden=true;const v=baopaddy;v.cam({yaw:1.9,pitch:.16,dist:7})}"); pump(300,A,B); shot(B,'thuyen_'+k); B.evaluate("document.querySelector('#coop').hidden=false")
+        sea("tr.quit();me.x=536;me.z=20;me.ry=1.2;me.swim=false;me.dive=true;me.y=v.H(536,20)+2;me.air=170;v.cam({yaw:-1.2})")
+        B.evaluate("()=>{const v=baopaddy,me=v.me;me.x=538.4;me.z=22;v.terrain(538,22,99);me.swim=false;me.dive=true;me.y=v.H(538,22)+1.7;me.air=40;v.cam({yaw:.9,pitch:.1,dist:5})}"); pump(1500,A,B); q=B.evaluate(VEH,0)
+        ok(q and q['vis'] and q['helm'] and q['y']<-2.5 and not q['boat'] and 'đang lặn' in q['txt'],f"Xoài lặn cùng, thấy Mít đội mũ lặn ở độ sâu {-q['y']:.1f} m"); B.evaluate("document.querySelector('#coop').hidden=true"); shot(B,'lan'); B.evaluate("document.querySelector('#coop').hidden=false")
+        sea("tr.quit();me.x=366;me.z=20;me.ry=0;me.base=v.H(366,20);G.lac.on=1;tr.lacCome();for(let i=0;i<150;i++)v.step(.05);tr.mount();me.y+=60")
+        B.evaluate("()=>{const v=baopaddy;v.travel.quit();v.me.x=366;v.me.z=30;v.me.base=v.H(366,30);v.terrain(366,30,99);v.cam({yaw:.2,pitch:.1,dist:9})}"); pump(1500,A,B); q=B.evaluate(VEH,0)
+        ok(q and q['vis'] and q['lac'] and not q['helm'] and q['y']>50 and 'Chim Lạc' in q['txt'],f"Xoài đứng dưới đất thấy Mít cưỡi Chim Lạc ở độ cao {q['y']:.0f} m")
+        sea("me.y=v.H(me.x,me.z)+5.5;me.fly.v=0;me.ry=1.2"); B.evaluate("()=>{const v=baopaddy,m=v.coop.mates.get(0).s;v.me.x=m.x-5;v.me.z=m.z+9;document.querySelector('#coop').hidden=true;v.cam({yaw:-.35,pitch:.02,dist:6})}"); pump(700,A,B); shot(B,'chimlac')
+        sea("tr.quit();v.enterCave(true,null,'vang')"); pump(700,A,B); B.evaluate("document.querySelector('#coop').hidden=false"); pump(700,A,B); q=B.evaluate(VEH,0)
+        ok(q and not q['vis'] and not q['lac'] and 'Mỏ Vàng Hẻm Đỏ' in q['txt'],'Mít vào hầm mỏ: Xoài không thấy nữa, danh sách ghi tên mỏ')
+        B.evaluate("()=>{document.querySelector('#coopL [data-go=\"0\"]').click();for(let i=0;i<5;i++)baopaddy.step(.05)}"); pump(900,A,B); q=B.evaluate(VEH,0)
+        ok(B.evaluate("!!(baopaddy.inside&&baopaddy.inside.key=='vang')") and q['vis'],'bấm Đến chỗ bạn thì vào đúng mỏ, hai bên thấy nhau')
+        for g in (A,B): g.evaluate("()=>{baopaddy.leaveCave(true);baopaddy.me.x=2;baopaddy.me.z=8;document.querySelector('#coop').hidden=true;baopaddy.pick(null);baopaddy.step(.05)}")
+        if 'bien' in sys.argv:
+            for r in res: print(r)
+            print('giây',round(time.time()-t0)); print('LỖI' if errs else 'Không có lỗi',list(dict.fromkeys(errs))[:6]); b.close(); raise SystemExit
+    # 1c. đánh quái chung: thấy quái của nhau, đánh giúp, thấy giáp và dáng đánh, trại bộ lạc không bị nhân đôi
+    if 'nha' not in sys.argv:
+        PUT="([x,z,ry,q])=>{const v=baopaddy,G=v.G,me=v.me;G.hq=1;G.h=10;G.wx=0;G.hp=100;G.quai=q||0;me.on=me.up=false;me.x=x;me.z=z;me.ry=ry;me.vx=me.vz=0;me.base=me.y=v.H(x,z);v.terrain(x,z,99);v.mobs.clear();document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);v.pick(v.VK);v.step(.05);v.mobs.clear()}"
+        B.evaluate("()=>{const G=baopaddy.G;G.arm={kiem:5,giao:4,chuy:-1,cung:-1};G.gp={mu:3,ao:4,quan:5,giay:0};G.kham={kiem:'lua'};G.wk='kiem';baopaddy.gearLook()}")
+        for _ in range(2): A.evaluate(PUT,[-196,-196,.6,1]); B.evaluate(PUT,[-192,-193,-2.4,1]); pump(500,A,B)
+        q=A.evaluate("()=>{const m=baopaddy.coop.mates.get(1);return [m.l.gi,m.wp&&m.wp.k+m.wp.t+m.wp.h]}"); ok(q==['3450','kiem5lua'],'Mít thấy giáp và kiếm kim cương khảm lửa của Xoài: '+str(q))
+        ID=A.evaluate("()=>{const v=baopaddy;for(const m of [...v.mobs.own])v.mobs.remove(m);const m=v.mobs.spawn('heo',-194,-194.5,{up:1});m.home=[-194,-194.5];m.w=99;m.wx=m.x;m.wz=m.z;return m.id}")
+        ok(until(B,"baopaddy.mobs.all.some(m=>!m.own&&m.k=='heo')",4000,A,B),'Xoài thấy con heo rừng ở máy Mít')
+        h0=A.evaluate("i=>baopaddy.mobs.own.find(m=>m.id==i).hp",ID); c0=B.evaluate("[baopaddy.G.coin,baopaddy.G.mob.heo||0]")
+        B.evaluate("()=>{const v=baopaddy,m=v.mobs.all.find(m=>!m.own&&m.k=='heo');v.me.ry=Math.atan2(m.x-v.me.x,m.z-v.me.z);v.me.x=m.x-Math.sin(v.me.ry)*1.6;v.me.z=m.z-Math.cos(v.me.ry)*1.6;v.mobs.hurt(m,{d:20,k:'kiem'},1,0)}"); pump(500,A,B)
+        h1=A.evaluate("i=>(baopaddy.mobs.own.find(m=>m.id==i)||{}).hp",ID); ok(h1 is not None and 0<h1<h0,f'Xoài chém, heo bên Mít mất máu: {h0} còn {h1}')
+        q=0
+        for _ in range(12):
+            B.evaluate("()=>{baopaddy.fight.attack();baopaddy.step(.05)}"); pump(60,A); q=q or A.evaluate("()=>{const m=baopaddy.coop.mates.get(1);return !!(m.s.f&32768)&&m.av.hold.children.some(c=>c.visible&&c.name=='kiem')}")
+        ok(q,'Mít thấy Xoài đang vung kiếm')
+        B.evaluate("()=>{const v=baopaddy,m=v.mobs.all.find(m=>!m.own&&m.k=='heo');if(m)v.mobs.hurt(m,{d:400,k:'kiem'},1,0)}"); pump(1800,A,B)
+        q=[A.evaluate("i=>baopaddy.mobs.own.some(m=>m.id==i)",ID),B.evaluate("[baopaddy.mobs.all.some(m=>m.k=='heo'&&!m.own),baopaddy.G.coin,baopaddy.G.mob.heo||0]")]; ok(not q[0] and not q[1][0] and q[1][1]>c0[0] and q[1][2]==c0[1]+1,'Xoài hạ heo: hai bên cùng biến mất, Xoài được xu và ghi sổ')
+        # quái của Mít đánh trúng Xoài
+        A.evaluate(PUT,[-196,-196,.6,0]); B.evaluate(PUT,[-192,-193,-2.4,0]); B.evaluate("()=>{baopaddy.G.gp={mu:-1,ao:-1,quan:-1,giay:-1}}"); pump(300,A,B)
+        A.evaluate("()=>{const v=baopaddy;for(const m of [...v.mobs.own])v.mobs.remove(m);v.me.inv=99;const m=v.mobs.spawn('soi',-192.5,-191,{up:1,st:'duoi',ang:1})}"); ok(until(B,"baopaddy.G.hp<100",9000,A,B),'sói của Mít cắn Xoài thì Xoài mất máu'); shot(A,'quai')
+        # trại bộ lạc: hai máy cùng tới mà chỉ có một đội quân
+        P=A.evaluate("()=>{const v=baopaddy,T=v.TOC.chuot,k=T.R+7;for(const g of [v.G])g.camp={};return [[...v.camps.loc('chuot',-2,k),T.a+Math.PI,1],[...v.camps.loc('chuot',2,k),T.a+Math.PI,1]]}")
+        B.evaluate("()=>{baopaddy.G.camp={}}"); A.evaluate(PUT,P[0]); B.evaluate(PUT,P[1]); pump(3500,A,B)
+        q=[g.evaluate("()=>{const L=baopaddy.mobs.camp('chuot');return [L.length,L.filter(m=>m.own).length]}") for g in (A,B)]; ok(q==[[6,6],[6,0]],'trại Chuột Đồng: mỗi máy thấy đúng một đội quân '+str(q)); shot(B,'trai')
+        B.evaluate("()=>{const v=baopaddy,m=v.mobs.camp('chuot').find(m=>m.D.chief);v.mobs.hurt(m,{d:400,k:'kiem'},0,0)}"); a=until(A,"!baopaddy.camps.active('chuot')",5000,A,B) and until(B,"!baopaddy.camps.active('chuot')",3000,A,B); q=[g.evaluate("[baopaddy.camps.active('chuot'),baopaddy.mobs.camp('chuot').map(m=>m.key+m.st+Math.round(m.hp)).join(' '),JSON.stringify(baopaddy.G.camp)]") for g in (A,B)]; ok(a and not q[1][0],'hạ tù trưởng: trại tan ở cả hai máy, ai cũng mở được rương của mình'+('' if a and not q[1][0] else str(q)))
+        # tin lạ
+        B.evaluate("()=>{const n=baopaddy.coop.net;n.mobs([[NaN,1e9,'x'],[1,-5,0,0,0,0,0,99],[7,3,1e9,-1e9,0,1e30,-4,2,99,5,0,0,900,'__proto__'],'x',null,[8,4,-196,-196,0,50,50,5,77,9,0,0,1,'']]);n.hit(0,-1,1e9,1e9,1e9,'constructor');n.hit(55,1,1,1,1,{})}"); pump(700,A,B); ok(A.evaluate("baopaddy.mobs.all.every(m=>isFinite(m.x)&&m.hm>0)"),'tin quái lạ không làm hỏng game')
+        for g in (A,B): g.evaluate("()=>{const v=baopaddy,G=v.G;G.quai=2;v.mobs.clear();G.arm={kiem:0,giao:-1,chuy:-1,cung:-1};G.gp={mu:-1,ao:-1,quan:-1,giay:-1};G.kham={};G.camp={};G.mob={};v.gearLook();v.me.x=2;v.me.z=8;v.me.base=v.H(2,8);v.pick(null);for(let i=0;i<5;i++)v.step(.05)}")
+        pump(400,A,B); q=[g.evaluate("baopaddy.mobs.all.length") for g in (A,B)]; ok(q==[0,0],'tắt quái vật thì không còn con nào '+str(q))
+        if 'quai' in sys.argv:
             for r in res: print(r)
             print('giây',round(time.time()-t0)); print('LỖI' if errs else 'Không có lỗi',list(dict.fromkeys(errs))[:6]); b.close(); raise SystemExit
     # 1b. nhà tự ghép: Mít dựng nhà ở chỗ mà bên Xoài còn cây, Xoài thấy, đi vào, lên lầu

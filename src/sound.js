@@ -123,10 +123,100 @@ export const SFX = {
   land() {
     noise(0.08, 0.35, 380);
   },
+  /* đánh nhau */
+  /** Vung vũ khí: tiếng gió, 0 là món nặng, số càng lớn càng thanh. */
+  chem(n = 1, v = 1) {
+    noise(0.14 + (n ? 0 : 0.12), 0.5 * v, n ? 1300 + n * 420 : 520);
+    tone(n ? 520 + n * 90 : 190, 0.1, 0.035 * v, 'sine', n ? 260 : 90);
+  },
+  /** Trúng thịt: bụp; manh: nhát chí mạng. */
+  trung(manh) {
+    noise(0.09, 0.8, 650);
+    tone(manh ? 210 : 170, 0.12, 0.26, 'triangle', 70);
+    if (manh) tone(880, 0.16, 0.08, 'square', 440);
+  },
+  /** Trúng vỏ cứng: keng. */
+  keng() {
+    tone(1500, 0.1, 0.09, 'square', 1120);
+    tone(2350, 0.2, 0.05, 'sine', 2100);
+    noise(0.05, 0.4, 3600);
+  },
+  keo() {
+    tone(150, 0.3, 0.05, 'sawtooth', 260);
+  },
+  ban() {
+    tone(620, 0.09, 0.12, 'triangle', 190);
+    noise(0.12, 0.5, 2600);
+  },
+  cam() {
+    noise(0.05, 0.5, 800);
+    tone(260, 0.12, 0.08, 'triangle', 180);
+  },
+  ne() {
+    noise(0.2, 0.45, 900);
+  },
+  an() {
+    [0, 0.11, 0.22].forEach((t) => setTimeout(() => noise(0.05, 0.6, 1500), t * 1000));
+    tone(520, 0.22, 0.09, 'sine', 780, 0.3);
+  },
+  dau() {
+    tone(300, 0.2, 0.18, 'triangle', 130);
+    noise(0.12, 0.6, 500);
+  },
+  xiu() {
+    [392, 330, 262, 196].forEach((f, i) => tone(f, 0.34, 0.12, 'sine', f * 0.94, i * 0.22));
+  },
+  /** Quái lấy đà. */
+  lay() {
+    tone(210, 0.16, 0.06, 'sawtooth', 300);
+  },
+  /** Gầm; v: to hay nhỏ. */
+  gam(v = 1) {
+    tone(92, 0.8, 0.16 * v, 'sawtooth', 58);
+    tone(131, 0.6, 0.08 * v, 'square', 70, 0.06);
+    noise(0.6, 0.5 * v, 260);
+  },
+  /** Phun, ném: 1 là phép, lửa. */
+  phun(k) {
+    if (k) tone(420, 0.28, 0.09, 'sine', 900);
+    noise(0.2, 0.5, k ? 1800 : 700);
+  },
+  /** Hạ được một con; to: con to. */
+  ha(to) {
+    tone(to ? 220 : 420, to ? 0.6 : 0.25, 0.14, 'triangle', to ? 60 : 120);
+    noise(to ? 0.5 : 0.18, 0.6, to ? 300 : 1200);
+    tone(880, 0.16, 0.06, 'sine', 1320, 0.12);
+  },
   door() {
     // cửa gỗ: tiếng kẹt trầm rồi tiếng cạch
     tone(140, 0.28, 0.05, 'sawtooth', 210);
     noise(0.05, 0.25, 900);
+  },
+  splash() {
+    noise(0.45, 0.7, 900);
+    noise(0.7, 0.35, 2600);
+  },
+  /** Cá voi hát: tiếng trầm ngân dài. */
+  whale() {
+    tone(150, 1.6, 0.14, 'sine', 320);
+    tone(300, 1.9, 0.08, 'sine', 170, 1.2);
+  },
+  /** Thuồng Luồng gầm dưới nước. */
+  roar() {
+    tone(70, 1.4, 0.3, 'sawtooth', 42);
+    tone(118, 1.2, 0.12, 'sine', 60, 0.15);
+    noise(1.2, 0.5, 180);
+  },
+  /** Trống đồng: tiếng bung trầm, ngân kim loại. */
+  drum() {
+    tone(98, 1.6, 0.4, 'sine', 62);
+    tone(196, 1.9, 0.14, 'triangle', 190);
+    tone(523, 1.4, 0.05, 'sine', 515, 0.02);
+    noise(0.12, 0.7, 600);
+  },
+  /** Chim Lạc kêu. */
+  lac() {
+    [[784, 0, 988], [988, 0.16, 1319], [1319, 0.34, 1047]].forEach(([f, t, to]) => tone(f, 0.3, 0.09, 'triangle', to, t));
   },
   big() {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 0.12, 'triangle', 0, i * 0.09));

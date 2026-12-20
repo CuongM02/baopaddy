@@ -896,13 +896,13 @@ export function buildVillages(scene) {
   });
 }
 /** Ẩn làng ở xa, thuyền nhấp nhô. */
-export function updateVillages(x, z, t) {
+export function updateVillages(x, z, t, r = 110) {
   for (const g of groups) {
     const V = g.userData.v;
     // khoảng cách tới mép làng; xa hơn tầm sương mù thì không vẽ
     const dx = Math.max(V.box[0] - x, 0, x - V.box[1]),
       dz = Math.max(V.box[2] - z, 0, z - V.box[3]);
-    g.visible = hypot(dx, dz) < 110;
+    g.visible = hypot(dx, dz) < r;
   }
   boats.forEach((b, i) => {
     b.position.y = WL - 0.12 + sin(t * 1.3 + i * 1.7) * 0.04;

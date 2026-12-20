@@ -219,19 +219,210 @@ body:not(.tc.room) #bChat {
   padding: 0 6px;
   font-size: 14px;
 }
-#water {
+#air {
   width: min(330px, 70vw);
-  height: 12px;
+  height: 14px;
   border-radius: 9px;
-  background: #22334dcc;
+  background: #0b2c3fcc;
   padding: 2px;
+  box-shadow: 0 0 0 2px #bfeaf277;
 }
-#water i {
+#air[hidden] {
+  display: none;
+}
+#air i {
   display: block;
   height: 100%;
   border-radius: 9px;
-  background: #6cc4ea;
+  background: linear-gradient(#eafcff, #9fe4f2);
   transition: width 0.3s;
+}
+#air.low i {
+  background: #ff8a6a;
+}
+/* bốn thanh của nhân vật: máu, thức ăn, nước uống, sức bền (needs.js, thanh máu do fight.js vẽ) */
+#vit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(600px, 94vw);
+  margin-bottom: -2px;
+}
+.v {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+  border-radius: 10px;
+  color: inherit;
+}
+#vit button {
+  background: none;
+  pointer-events: auto;
+}
+#hp {
+  flex: 1.5;
+}
+#hp[hidden],
+#vit.off .v:not(#hp) {
+  display: none;
+}
+#vit.off {
+  width: min(352px, 74vw);
+}
+.v svg {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  margin-right: -10px;
+  z-index: 1;
+  filter: drop-shadow(0 1px 2px #22334d99);
+}
+.v div {
+  flex: 1;
+  height: 17px;
+  border-radius: 9px;
+  background: #22334dcc;
+  padding: 3px;
+}
+.v div b {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: linear-gradient(#ff8a6a, #d63a22);
+  transition: width 0.18s;
+}
+#v_an div b {
+  background: linear-gradient(#ffc668, #e08a2e);
+}
+#v_uong div b {
+  background: linear-gradient(#8fd8f6, #3a94cf);
+}
+#v_ben div b {
+  background: linear-gradient(#c6ee74, #74ad2c);
+}
+#hp.doc div b {
+  background: linear-gradient(#c8e86a, #6f9a2a);
+}
+#v_ben.low div b {
+  background: linear-gradient(#d8d8d8, #97a0a8);
+}
+.v.low svg {
+  animation: tim 0.6s infinite alternate;
+}
+.v.low div {
+  box-shadow: 0 0 0 2px #ff8a6a;
+}
+@keyframes tim {
+  to {
+    transform: scale(1.25);
+  }
+}
+.v em {
+  position: absolute;
+  inset: 0 0 0 18px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 12.5px;
+  text-shadow: 0 1px 2px #22334d;
+}
+/* mấy chấm nhỏ: số ngụm còn trong bầu nước */
+.v u {
+  position: absolute;
+  right: 9px;
+  bottom: -2px;
+  display: flex;
+  gap: 3px;
+}
+.v u i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22334dcc;
+}
+.v u i.on {
+  background: #8fd8f6;
+  box-shadow: 0 0 0 1px #22334d;
+}
+/* vạch nước trong ô bình tưới */
+#bar var {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 4px;
+  height: 5px;
+  border-radius: 3px;
+  background: #22334d33;
+}
+#bar var b {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #3f9fd8;
+  transition: width 0.3s;
+}
+#stick.run {
+  border-color: var(--hong);
+}
+/* trùm, tù trưởng: thanh máu lớn phía trên màn hình */
+#boss {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(440px, 46vw);
+  text-align: center;
+  font-size: 19px;
+  text-shadow:
+    0 2px 0 #22334d,
+    0 0 6px #22334d;
+}
+#boss[hidden] {
+  display: none;
+}
+#boss div {
+  height: 18px;
+  margin-top: 3px;
+  border-radius: 10px;
+  background: #22334de0;
+  border: 2px solid #f0cf8a;
+  padding: 2px;
+}
+#boss i {
+  display: block;
+  height: 100%;
+  border-radius: 7px;
+  background: linear-gradient(#ffb06a, #c8301c);
+  transition: width 0.2s;
+}
+/* cửa sổ hẹp: ô ngày giờ dài ra tới giữa, thanh máu trùm nằm thấp xuống một nấc */
+@media (max-width: 1280px) {
+  #boss {
+    top: 64px;
+  }
+}
+body:has(#boss:not([hidden])) #toast {
+  margin-top: 46px;
+}
+#hurt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, #c8301c00 52%, #b4200fcc 112%);
+}
+body:not(.lac) #bLac,
+body:not(.tc) #bLac,
+#down {
+  display: none;
+}
+[data-mv='ud'] #down,
+[data-mv='cd'] #down {
+  display: block;
 }
 #bar {
   display: flex;
@@ -253,6 +444,17 @@ body:not(.tc.room) #bChat {
   box-shadow: 0 3px 0 #0004;
   transition: transform 0.12s;
   color: var(--cham);
+}
+/* vạch màu kim loại của dụng cụ đã nâng */
+#bar button::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 5px;
+  height: 4px;
+  border-radius: 3px;
+  background: var(--tier, transparent);
 }
 #bar button.on {
   background: #fff;
@@ -302,7 +504,7 @@ body:not(.tc.room) #bChat {
 #bot.ghep #pbar {
   display: flex;
 }
-#bot.ghep :is(#bar, #water) {
+#bot.ghep :is(#bar, #vit) {
   display: none;
 }
 #pbar .pm {
@@ -452,6 +654,48 @@ body:not(.tc.room) #bChat {
 }
 .fl svg {
   width: 30px;
+}
+/* chữ nổi khi đánh nhau: số máu quái mất, máu mình mất, hồi máu, né trúng, trúng độc, đồ rơi ra */
+.fl .dm {
+  font-size: 21px;
+  color: #fff;
+}
+.fl .dm.cr {
+  font-size: 29px;
+  color: #ffd25a;
+}
+.fl .hr {
+  font-size: 25px;
+  color: #ff6a50;
+}
+.fl .no {
+  color: #ffc668;
+}
+.fl .nu {
+  color: #8fd8f6;
+}
+.fl .hl {
+  color: #a6f08a;
+}
+.fl .ne {
+  color: #9fe4ff;
+}
+.fl .dc {
+  color: #c8e86a;
+}
+.fl .warn {
+  font-size: 38px;
+  color: #ff5a3a;
+}
+.fl .lt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+}
+.fl .lt svg {
+  width: 24px;
+  height: 24px;
 }
 @keyframes fl {
   0% {
@@ -1006,6 +1250,50 @@ button.card {
     bottom: 256px;
   }
 }
+#down {
+  position: absolute;
+  right: 190px;
+  bottom: 116px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--cham);
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 5px 0 #0004;
+}
+/* ba nút đánh nhau trên điện thoại: chỉ hiện khi đang cầm vũ khí */
+#ne,
+#an,
+#doi {
+  display: none;
+  position: absolute;
+  right: 190px;
+  bottom: 116px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #3f7fa8;
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 5px 0 #0004;
+}
+.war :is(#ne, #an, #doi) {
+  display: block;
+}
+#an {
+  right: 118px;
+  bottom: 186px;
+  background: #4f8a3a;
+}
+#doi {
+  right: 190px;
+  bottom: 186px;
+  background: #8a5530;
+}
+.war #ren {
+  display: none;
+}
 #jump {
   position: absolute;
   right: 118px;
@@ -1053,6 +1341,32 @@ button.card {
   box-shadow: 0 4px 0 #0003;
   font-weight: 800;
 }
+#bagMe .gear {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 5px;
+  margin-top: 4px;
+}
+#bagMe .gear svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+#bagMe .gear i.no {
+  opacity: 0.28;
+  filter: grayscale(1);
+}
+#bagMe .gear b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+#bagMe .gear b svg {
+  width: 18px;
+  height: 18px;
+}
 #bagMe small {
   display: block;
   font-weight: 500;
@@ -1080,7 +1394,7 @@ button.card {
   margin-top: 8px;
 }
 .slots.bar9 {
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   padding: 8px;
   background: #22334d14;
   border-radius: 16px;
@@ -1174,7 +1488,7 @@ button.card {
     padding: 14px;
   }
   .slots.bar9 {
-    grid-template-columns: repeat(9, 1fr);
+    grid-template-columns: repeat(10, 1fr);
     gap: 4px;
     padding: 6px;
   }
@@ -1585,10 +1899,6 @@ body:has(#bag:not([hidden])) #emo {
     font-size: 14px;
     white-space: nowrap;
   }
-  #water {
-    width: min(280px, 100%);
-    height: 9px;
-  }
   #bar,
   #pbar,
   #pbar .pk {
@@ -1648,11 +1958,77 @@ body:has(#bag:not([hidden])) #emo {
     right: calc(112px + var(--sr));
     bottom: 16px;
   }
+  #down {
+    right: calc(112px + var(--sr));
+    bottom: 84px;
+  }
   #ride {
     right: calc(28px + var(--sr));
     bottom: 112px;
     width: 60px;
     height: 60px;
+  }
+  #ne,
+  #an,
+  #doi {
+    right: calc(102px + var(--sr));
+    bottom: 82px;
+    width: 54px;
+    height: 54px;
+  }
+  #an {
+    bottom: 142px;
+    width: 48px;
+    height: 48px;
+  }
+  #doi {
+    right: calc(36px + var(--sr));
+    bottom: 118px;
+    width: 48px;
+    height: 48px;
+    font-size: 14px;
+  }
+  /* nút việc phụ (cưỡi, bế...) nằm đúng chỗ nút Đổi: có việc phụ thì nhường */
+  #touch:has(#ride:not([hidden])) #doi {
+    display: none;
+  }
+  #vit {
+    width: 100%;
+    gap: 5px;
+    margin-bottom: -4px;
+  }
+  .v {
+    padding: 4px 0;
+  }
+  .v svg {
+    width: 21px;
+    height: 21px;
+    margin-right: -8px;
+  }
+  .v div {
+    height: 14px;
+    padding: 2px;
+  }
+  .v em {
+    inset: 0 0 0 12px;
+    font-size: 10.5px;
+  }
+  .v u {
+    right: 5px;
+    bottom: 0;
+    gap: 2px;
+  }
+  .v u i {
+    width: 4px;
+    height: 4px;
+  }
+  #boss {
+    top: 46px;
+    width: min(300px, 38vw);
+    font-size: 15px;
+  }
+  #boss div {
+    height: 14px;
   }
   #ren {
     right: calc(98px + var(--sr));
@@ -1847,6 +2223,20 @@ body:has(#bag:not([hidden])) #emo {
     margin: 4px 0 12px;
     max-width: 56ch;
     font-size: 15px;
+  }
+}
+/* điện thoại nhỏ: thu ô lại cho đủ mười ô, thấy được cả ô vũ khí */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
+  #bar {
+    gap: 3px;
+  }
+  #bar button {
+    width: 37px;
+    height: 42px;
+  }
+  #bar svg {
+    width: 28px;
+    height: 28px;
   }
 }
 /* điện thoại đang cầm dọc: che cả game, nhắc xoay ngang */

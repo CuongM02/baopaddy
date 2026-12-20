@@ -15,6 +15,7 @@
     <canvas id="c" tabindex="-1"></canvas>
 
     <div id="hud" style="opacity: 0">
+      <div id="hurt"></div>
       <div id="top">
         <div id="info" class="pn">
           <div id="clock">08:00</div>
@@ -24,7 +25,7 @@
         <button id="bChat" class="pn">Nhắn</button><button id="bMenu" class="pn" aria-expanded="false">Menu</button>
         <div id="btns">
           <button id="bBag" class="pn" title="Gùi đồ (Tab)">Gùi</button><button id="bWard" class="pn" title="Tủ đồ (O)">Tủ đồ</button><button id="bBuild" class="pn">Xây dựng</button><button id="bBook" class="pn" title="Sổ tay khám phá (J)">Sổ tay</button><button id="bCraft" class="pn">Chế tạo</button
-          ><button id="bView" class="pn">Góc nhìn</button><button id="bEmo" class="pn">Biểu cảm</button><button id="bSet" class="pn" title="Cài đặt (Esc)">Cài đặt</button>
+          ><button id="bView" class="pn">Góc nhìn</button><button id="bEmo" class="pn">Biểu cảm</button><button id="bLac" class="pn">Gọi chim</button><button id="bSet" class="pn" title="Cài đặt (Esc)">Cài đặt</button>
         </div>
       </div>
       <div id="side"><canvas id="mini" title="Bấm để mở bản đồ (M)"></canvas><div id="where" class="pn"></div></div>
@@ -36,11 +37,12 @@
       <div id="toast"></div>
       <div id="talk" class="pn" hidden></div>
       <button id="buildTip" class="pn" hidden></button>
+      <div id="boss" hidden><b></b><div><i></i></div></div>
       <div id="fx"></div>
       <div id="cross" hidden></div>
       <div id="touch">
         <div id="stick"><i></i></div>
-        <button id="ren" hidden>Tên</button><button id="ride" hidden>Cưỡi</button><button id="jump">Nhảy</button><button id="act">Làm</button>
+        <button id="ren" hidden>Tên</button><button id="ride" hidden>Cưỡi</button><button id="ne">Né</button><button id="an">Ăn</button><button id="doi">Đổi</button><button id="jump">Nhảy</button><button id="down">Xuống</button><button id="act">Làm</button>
       </div>
       <div id="emo" class="pn" hidden>
         <div id="emoL"></div>
@@ -52,7 +54,13 @@
       </div>
       <div id="bot">
         <div id="prompt"></div>
-        <div id="water" title="Nước trong bình"><i></i></div>
+        <div id="vit">
+          <div id="hp" class="v" title="Máu" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 35Q4 24 5 13q2-8 9-7 4 1 6 5 2-4 6-5 7-1 9 7 1 11-15 22z" fill="#e2502e" /><path d="M11 11q-2 3-1 7" stroke="#ffc2b0" stroke-width="3" fill="none" stroke-linecap="round" /></svg><div><b></b></div><em></em></div>
+          <button id="v_an" class="v" title="Thức ăn (phím H để ăn)" aria-label="Ăn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 19q2-13 13-13t13 13z" fill="#fffaf0"/><path d="M12 13l2 2M19 10l2 2M25 14l2-2M16 17l2-1M23 17l2 1" stroke="#dccfae" stroke-width="2" stroke-linecap="round"/><path d="M4 18h32q0 12-9 16H13Q4 30 4 18z" fill="#e08a2e"/><path d="M4 18h32v4H5z" fill="#ffc46a"/><path d="M13 34h14v3H13z" fill="#b86a1c"/></svg><div><b></b></div><em></em></button>
+          <button id="v_uong" class="v" title="Nước uống (phím N để uống)" aria-label="Uống nước"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3q13 15 13 23a13 12 0 0 1-26 0Q7 18 20 3z" fill="#3f9fd8"/><path d="M13 23q0 8 7 10" stroke="#d4f2ff" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg><div><b></b></div><em></em><u><i></i><i></i><i></i><i></i><i></i></u></button>
+          <div id="v_ben" class="v" title="Sức bền: chạy, bơi, né, đánh thì tốn, đứng nghỉ thì hồi"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M24 2 7 23h10l-4 15 20-23H22z" fill="#a5d93f"/><path d="M24 2 7 23h10z" fill="#d8f58a"/></svg><div><b></b></div><em></em></div>
+        </div>
+        <div id="air" title="Hơi thở" hidden><i></i></div>
         <div id="bar"></div>
         <div id="pbar"></div>
       </div>
@@ -60,7 +68,7 @@
 
     <div id="title">
       <h1>Baopaddy</h1>
-      <p>Một bạn nhỏ đội nón lá, một mảnh vườn nhỏ và cả thung lũng rộng đang chờ khám phá: rừng phong đỏ, núi tuyết, rừng tre, hồ gương và đồi cát.</p>
+      <p>Một bạn nhỏ đội nón lá, một mảnh vườn nhỏ và cả một vùng đất rộng đang chờ khám phá: rừng phong đỏ, núi tuyết, núi lửa, hầm mỏ, rồi ra tới biển khơi.</p>
       <div class="r">
         <button class="big" id="bPlay" disabled>Đang dựng vườn…</button><button id="bNew" hidden>Chơi lại từ đầu</button>
       </div>
@@ -94,7 +102,7 @@
         <h2>Cách chơi</h2>
         <dl>
           <dt>W A S D</dt>
-          <dd>Đi lại, giữ Shift để chạy. Trên điện thoại cầm ngang máy, dùng cần xoay bên trái.</dd>
+          <dd>Đi lại, giữ Shift để chạy. Trên điện thoại cầm ngang máy, dùng cần xoay bên trái, kéo hẳn ra ngoài vòng là chạy.</dd>
           <dt>Kéo chuột</dt>
           <dd>Xoay góc nhìn, lăn chuột để phóng to hoặc thu nhỏ.</dd>
           <dt>Space</dt>
@@ -104,13 +112,27 @@
           <dt>F</dt>
           <dd>Việc thứ hai: cưỡi trâu, bế gà hay thỏ, nấu ăn bên lửa trại.</dd>
           <dt>R</dt>
-          <dd>Đặt tên cho bạn thú đang đứng gần.</dd>
-          <dt>1 đến 9, Q, ]</dt>
-          <dd>Chọn dụng cụ, hạt giống.</dd>
+          <dd>Đặt tên cho bạn thú đang đứng gần. Đang cầm vũ khí thì đổi món khác.</dd>
+          <dt>1 đến 9, 0, [ ]</dt>
+          <dd>Chọn dụng cụ, hạt giống; 0 là vũ khí. Bấm lại số đang cầm để cất đi. [ và ] chuyển ô.</dd>
+          <dt>Bốn thanh: máu, thức ăn, nước, sức bền</dt>
+          <dd>H để ăn, N để uống; trên điện thoại thì chạm vào thanh đó. Uống ở ao, hồ, suối, giếng, hoặc uống bầu nước mang theo (năm chấm nhỏ là năm ngụm, tự đầy lại khi uống ở bờ nước). Chạy, bơi, né, đánh, chặt cây thì tốn sức bền, đứng nghỉ là hồi; cưỡi trâu thì không tốn. No đủ thì máu hồi nhanh. Đói lả, khát khô thì máu tụt dần nhưng không xỉu. Sa mạc, núi lửa mau khát, vùng băng tuyết mau đói. Không thích thì tắt trong Cài đặt.</dd>
+          <dt>Đánh quái</dt>
+          <dd>Phím 0 cầm vũ khí, E đánh (giữ để đánh liên tục), Q né, H ăn để hồi máu, R đổi kiếm, giáo, búa, cung. Thấy quái lấy đà hoặc vòng đỏ dưới đất là sắp ra đòn: né đúng lúc thì không mất máu. Búa hợp với con có vỏ cứng. Hết máu thì dân làng cõng về nhà, rơi ít xu. Quái không vào làng và quanh vườn nhà. Không thích đánh nhau thì vào Cài đặt, chọn Quái vật: Hiền hoặc Tắt.</dd>
+          <dt>Vũ khí, áo giáp</dt>
+          <dd>Làm ở bàn chế tạo (phím C), sáu bậc như dụng cụ: gỗ, đồng, sắt, bạc, vàng, kim cương. Giáp có mũ, áo, quần, giày. Da, nanh, vỏ cứng, bụi hồn lấy từ quái; tim lửa, băng, sấm, mộc khảm vào vũ khí. Ẩn giáp trên người ở Tủ đồ.</dd>
+          <dt>Quái lúc nào cũng có, quái có lúc mới ra</dt>
+          <dd>Có con chỉ ra ban đêm, khi mưa, mùa đông, đêm trăng tròn, hoặc khi bạn chặt quá nhiều cây, đập quá nhiều quặng trong một ngày. Xem trong Sổ tay.</dd>
+          <dt>Bộ lạc, đàn tế</dt>
+          <dd>Bảy bộ lạc quái dựng trại khắp bản đồ. Hạ tù trưởng để mở rương lớn và lấy tín vật; hai ngày sau họ dựng lại trại. Mang tín vật tới bốn đàn tế cổ để gọi trùm.</dd>
+          <dt>Rương bí mật</dt>
+          <dd>Mỗi ngày hiện ở vài chỗ khuất khác nhau, có tiếng leng keng khi tới gần. Bên trong có xu, nguyên liệu, đôi khi có vũ khí, áo giáp. Dân làng hay mách hướng.</dd>
           <dt>Tab, B, J, M, O, C</dt>
           <dd>Gùi đồ, xây dựng (trong nhà là bày nội thất), sổ tay, bản đồ, tủ đồ, chế tạo (đứng cạnh bàn chế tạo). Bấm lại phím để đóng.</dd>
+          <dt>Space, Q, G</dt>
+          <dd>Khi lặn hoặc cưỡi chim: giữ Space để lên, Q để xuống, Shift để nhanh hơn. G gọi Chim Lạc khi đã kết bạn. Trên điện thoại là nút Lên, Xuống và Gọi chim trong Menu.</dd>
           <dt>Esc</dt>
-          <dd>Mở Cài đặt: chơi cùng, trợ giúp, âm thanh, đồ họa, đổi mùa. Đang mở bảng nào thì Esc đóng bảng đó.</dd>
+          <dd>Mở Cài đặt: chơi cùng, trợ giúp, âm thanh, đồ họa, quái vật, đói khát, đổi mùa. Đang mở bảng nào thì Esc đóng bảng đó.</dd>
           <dt>V</dt>
           <dd>Đổi góc nhìn: máy quay sau lưng hoặc nhìn bằng mắt nhân vật. Kéo chuột để nhìn quanh.</dd>
           <dt>Nguyên liệu</dt>
@@ -140,7 +162,17 @@
           <dt>Tủ đồ</dt>
           <dd>Phím O: làm người (nam hoặc nữ, đổi kiểu tóc, màu tóc, màu da) hoặc đổi sang thú (capy, mèo, cáo, gấu, thỏ, gấu trúc, chó, cừu); nón, áo, phụ kiện và màu vải.</dd>
           <dt>Khám phá</dt>
-          <dd>Chín vùng đất quanh vườn, mỗi vùng có cây cỏ, thú và quà thiên nhiên riêng (lấp lánh). Tới vùng mới được thưởng xu.</dd>
+          <dd>Mười tám vùng đất và biển quanh vườn: núi tuyết, đồng băng, núi lửa, sa mạc đỏ, rừng già cổ thụ, núi đá vôi, đồi chè, bãi biển, biển khơi... Tới vùng mới được thưởng xu. Phím M xem bản đồ, Sổ tay (J) ghi những gì đã tìm ra.</dd>
+          <dt>Quặng, dụng cụ</dt>
+          <dd>Tảng đá có đốm màu là quặng, cầm cuốc chim (số 4) mà đập. Xây lò luyện (phím B), nấu 2 quặng với 1 than thành thỏi, rồi ra bàn chế tạo bấm Nâng: gỗ, đồng, sắt, bạc, vàng, kim cương. Dụng cụ bậc cao chặt và đập nhanh hơn, được nhiều hơn, cuốc và tưới nhiều ô một lượt. Quặng quý cần cuốc chim tốt mới đập nổi.</dd>
+          <dt>Hầm mỏ</dt>
+          <dd>Năm hầm mỏ: Mỏ Đồng Cũ ở phía tây, Mỏ Vàng trong Sa Mạc Đỏ, Hang Băng ở Đồng Băng, Động Dung Nham trên Núi Lửa, Động Thạch Nhũ ở Núi Đá Vôi. Đi thẳng vào cửa là vào mỏ. Ba ngày sau quặng mọc lại. Mỗi mỏ có một cái rương.</dd>
+          <dt>Ra khơi</dt>
+          <dd>Đóng thuyền thúng hoặc thuyền buồm ở bàn chế tạo, mang ra cầu tàu ở bờ biển phía đông (hoặc lội ra chỗ nước ngang hông), bấm nút gợi ý để thả rồi E để lên. Phím đi để lái, Shift chạy nhanh. Trên thuyền vẫn câu cá được, ngoài khơi có cá to.</dd>
+          <dt>Lặn biển</dt>
+          <dd>Đang bơi chỗ sâu thì bấm E để lặn. Thanh hơi cạn thì tự nổi lên; mũ lặn (bàn chế tạo) giúp lặn lâu hơn. Dưới đáy có san hô, ngọc trai, tàu đắm, thành cổ, và Vực Thẳm với một sinh vật rất lớn.</dd>
+          <dt>Chim Lạc</dt>
+          <dd>Trên Đảo Hải Âu giữa biển có một cái trống đồng. Đánh trống rồi tặng chim một viên lam ngọc là thành bạn, từ đó bấm G để gọi chim chở đi khắp nơi.</dd>
           <dt>Câu cá</dt>
           <dd>Chọn cần câu, đứng sát mép nước, bấm E. Khi phao giật thì bấm E thật nhanh. Mỗi vùng nước có loại cá riêng.</dd>
           <dt>Gỗ và đá</dt>
@@ -160,7 +192,7 @@
 
     <div id="map" class="dlg" hidden>
       <div class="wide">
-        <h2>Bản đồ thung lũng</h2>
+        <h2>Bản đồ</h2>
         <canvas id="mapC"></canvas>
         <div class="end">
           <button id="mzOut" aria-label="Thu nhỏ">−</button><button id="mzIn" aria-label="Phóng to">+</button><button id="mzMe">Về chỗ mình</button>
@@ -219,7 +251,7 @@
           <div id="bagTabs" class="chips"></div>
           <div id="bagGrid" class="slots"></div>
           <div id="bagInfo"></div>
-          <h3>Thanh công cụ <small>(phím 1 đến 9)</small></h3>
+          <h3>Thanh công cụ <small>(phím 1 đến 9, 0)</small></h3>
           <div id="bagBar" class="slots bar9"></div>
           <div class="end"><button data-x>Đóng</button></div>
         </div>

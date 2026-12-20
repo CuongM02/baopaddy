@@ -1,9 +1,10 @@
 // Nhân vật chibi (người chơi và dân làng), thú cưng, thú nuôi, quạ và các công trình xây được.
 // Mọi nhân vật dựng từ cùng một hàm chibi(look) nên đổi loài, nón, áo, màu chỉ là đổi tham số.
-import { T3, PI, sin, cos, max, abs, sqrt, part, sph, cyl, cone, torus, box, blob, limbTube, warp, grp, CLS } from './kit.js';
+import { T3, PI, sin, cos, max, abs, sqrt, floor, part, sph, cyl, cone, torus, box, blob, rock, noise3, limbTube, warp, grp, CLS } from './kit.js';
 import { mk, fur, glow } from './materials.js';
 import { FABRIC } from './data.js';
 import { toolSet } from './characters.js';
+import { armSet, giapOn } from './arms.js';
 import { HY, HR, zs, onFace, SKIN, HAIRC, HAIRS, HAIR0, humanHead } from './hair.js';
 
 const pivot = (x, y, z, ...o) => {
@@ -404,7 +405,9 @@ export function chibi(look = LOOK0, opt = {}) {
     root = new T3.Group(),
     body = new T3.Group();
   root.add(body);
-  const c1 = FABRIC[look.c1] || FABRIC[0];
+  const c1 = FABRIC[look.c1] || FABRIC[0],
+    gi = /^[-0-5]{4}$/.test(look.gi || '') ? look.gi : '----', // giáp đang mặc: mũ, áo, quần, giày (arms.js)
+    helm = gi[0] != '-';
   // thân và áo
   body.add(mk([...topParts(look, sp), ...accParts(look)]));
   const tail = pivot(0, 0.24, -0.22);
@@ -415,7 +418,7 @@ export function chibi(look = LOOK0, opt = {}) {
   const head = pivot(0, 0.6, 0.01),
     prims = [[[0, HY, 0], HR, sp.f]],
     face = [];
-  if (sp.human) humanHead(look, opt, head, face);
+  if (sp.human) humanHead(helm ? { ...look, hat: 'mulen' } : look, opt, head, face); // đội mũ giáp thì tóc ép xuống như đội mũ len
   else {
     snout(sp, prims, face);
     if (sp.wool)
@@ -443,7 +446,7 @@ export function chibi(look = LOOK0, opt = {}) {
         part(torus(0.075, 0.009, 6, 24), '#3b2115', onFace(o * 0.135, 0.31, 0.03), [0, o * 0.38, 0]),
         part(cyl(0.007, 0.007, 0.07, 5), '#3b2115', [o * 0.0, 0.33, zs(0, 0.33) + 0.03], [0, 0, PI / 2]),
       );
-  const hat = hatParts(look, sp.human);
+  const hat = helm ? [] : hatParts(look, sp.human);
   // mũ len của người đội cao hơn một chút cho khỏi che mắt (thú có tai nhô lên nên giữ nguyên)
   if (sp.human && look.hat == 'mulen') for (const h of hat) h.p = [h.p[0], h.p[1] + 0.05, h.p[2] - 0.015];
   face.push(...hat);
@@ -484,8 +487,13 @@ export function chibi(look = LOOK0, opt = {}) {
   hold.position.set(0.04, -0.2, 0.05);
   hold.scale.setScalar(0.72);
   aR.add(hold);
-  if (!opt.noTools) toolSet(hold);
-  return { root, body, head, aL, aR, lL, lR, hold, tail, sp };
+  if (!opt.noTools) {
+    toolSet(hold);
+    armSet(hold);
+  }
+  const av = { root, body, head, aL, aR, lL, lR, hold, tail, sp };
+  giapOn(av, gi);
+  return av;
 }
 
 /* ---------- thú bốn chân: thú cưng và thú nuôi ---------- */
@@ -702,6 +710,24 @@ export function building(k) {
         part(cyl(0.05, 0.05, 0.6, 8), '#8a5530', [-0.6, 0.15, 0.5], [0, 0.6, PI / 2], undefined, W),
       );
       G.push(part(sph(0.13, 10, 8), '#ff8a3c', [0, 0.38, 0.5], undefined, [1.3, 0.7, 0.5]));
+      break;
+    case 'loluyen':
+      // lò luyện: thân đá xây, ống khói, miệng lò đỏ rực, đe và búa bên cạnh
+      L.push(
+        part(box(1.06, 0.2, 0.98, 0.04), '#8d8880', [-0.06, 0.1, -0.04], undefined, undefined, ST),
+        part(warp(new T3.CylinderGeometry(0.36, 0.5, 1.05, 24, 8), (v) => { const n = 1 + (noise3(v.x * 5, v.y * 5, v.z * 5) - 0.5) * 0.1; v.x *= n; v.z *= n; }), '#7d7974', [-0.08, 0.7, -0.08], undefined, undefined, ST),
+        part(cyl(0.2, 0.3, 0.5, 16), '#6f6b66', [-0.08, 1.42, -0.08], undefined, undefined, ST),
+        part(torus(0.2, 0.05, 8, 20), '#9a958c', [-0.08, 1.68, -0.08], [PI / 2, 0, 0], undefined, ST),
+        part(box(0.46, 0.46, 0.18, 0.1), '#241612', [-0.08, 0.52, 0.36]),
+        part(torus(0.25, 0.055, 8, 18, PI), '#a29d95', [-0.08, 0.54, 0.42], undefined, undefined, ST),
+        part(cyl(0.12, 0.15, 0.34, 12), '#7c4a28', [0.46, 0.2, 0.36], undefined, undefined, W),
+        part(box(0.3, 0.12, 0.16, 0.03), '#4d565e', [0.46, 0.44, 0.36]),
+        part(cone(0.06, 0.16, 10), '#4d565e', [0.46, 0.45, 0.52], [PI / 2, 0, 0]),
+        part(cyl(0.018, 0.018, 0.3, 8), '#b5763f', [0.46, 0.53, 0.32], [0, 0, 1.4], undefined, W),
+        part(box(0.07, 0.08, 0.14, 0.015), '#6b7681', [0.33, 0.53, 0.32]),
+      );
+      for (let i = 0; i < 10; i++) L.push(part(rock(0.06 + (i % 3) * 0.02, i % 5, 1), i % 3 ? '#26272d' : '#c8693a', [-0.5 + (i % 4) * 0.07, 0.25 + floor(i / 4) * 0.05, 0.36 - (i % 3) * 0.08]));
+      G.push(part(sph(0.17, 12, 8), '#ff7a2a', [-0.08, 0.42, 0.4], undefined, [1.1, 0.8, 0.5]), part(cyl(0.15, 0.15, 0.03, 14), '#ff8a3c', [-0.08, 1.66, -0.08]));
       break;
     case 'chuong': {
       // chuồng gà 2x2 ô (2.6 m)

@@ -19,6 +19,7 @@ export const U = {
   sd: { value: V(0, 1, 0) },
   sc: { value: C(0) },
   det: { value: null },
+  far: { value: 0.24 }, // núi xa còn hiện qua sương bao nhiêu (terrain.js)
 };
 // ga/gb: gốc/ngọn cỏ; la/lb/lc: ba màu tán lá; rice: ruộng bậc thang; fall: lá rơi
 export const PAL = [
@@ -29,7 +30,7 @@ export const PAL = [
 ];
 export const NOISE = `float h2(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
-const DEC = `uniform float uT,uSnow,uPD;uniform vec3 uGA,uGB,uLA,uLB,uLC,uRice,uPl,uSD,uSC;uniform vec2 uRes,uCur;uniform sampler2D uM;uniform mediump sampler2DArray uDet;${NOISE}
+const DEC = `uniform float uT,uSnow,uPD,uFar;uniform vec3 uGA,uGB,uLA,uLB,uLC,uRice,uPl,uSD,uSC;uniform vec2 uRes,uCur;uniform sampler2D uM;uniform mediump sampler2DArray uDet;${NOISE}
 `;
 // Đổi chênh lệch độ cao thành pháp tuyến nổi khối. Tam giác nhỏ hơn một điểm ảnh cho đạo hàm bằng 0:
 // khi đó giữ nguyên N, vì normalize(0) ra NaN và bloom sẽ loang NaN thành cả khung hình đen.
@@ -55,6 +56,7 @@ export function inj(m, o) {
     uSD: U.sd,
     uSC: U.sc,
     uDet: U.det,
+    uFar: U.far,
     uM: { value: o.mask || null },
   };
   m.onBeforeCompile = (s) => {
@@ -75,8 +77,9 @@ export function inj(m, o) {
         ? 'totalEmissiveRadiance*=diffuseColor.rgb*(.45+.9*pow(max(dot(normalize(vViewPosition),normal),0.),1.5));'
         : o.back
           ? BACK.replace('BK', o.back.toFixed(2))
-          : '',
+          : o.emis || '',
     );
+    if (o.fog) f = f.replace('#include <fog_fragment>', `#ifdef USE_FOG\n${o.fog}\n#endif`);
     s.fragmentShader = DEC + (o.fh || '') + '\n' + f.replace('void main() {', BUMP + 'void main() {');
   };
   m.customProgramCacheKey = () => JSON.stringify(o, (k, v) => (k === 'mask' || k === 'u' ? !!v : v));
@@ -94,7 +97,8 @@ const detail = {
 vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
 #else
 vWN=normalize(mat3(modelMatrix)*objectNormal);
-#endif`,
+#endif
+`, // xuống dòng cuối: nơi khác nối thêm shader vào sau
   color:
     'dt=texture(uDet,vec3(vU,vC));diffuseColor.rgb*=dt.g*2.;float sn=uSnow*smoothstep(.45,.75,vWN.y+(dt.r-.5)*.3)*((vC>.5&&vC<2.5)||vC==4.||vC==5.?1.:0.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.91,.96),sn);',
   rough: 'roughnessFactor=mix(dt.b,.8,sn);',
@@ -125,15 +129,18 @@ export const furLayers = { n: 18 };
 const furs = [];
 export const setFur = (n) => furs.forEach((g) => (g.instanceCount = n ? furLayers.n : 0));
 const furMats = {};
+// độ dài, độ dày, mặt để ở uniform uF chứ không viết thẳng vào shader: mọi loại lông chung một chương trình,
+// con vật mới hiện ra lần đầu không phải biên dịch lại (mỗi lần mất 0,2-0,35 giây)
 function furMat(len, den, face) {
   const k = len + '|' + den + '|' + face;
   return (furMats[k] ||= std(
     { vertexColors: true, roughness: 0.95, envMapIntensity: 0.35 },
     {
-      vh: 'varying vec3 vB;varying float vL;',
-      fh: `varying vec3 vB;varying float vL;float h3(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.71)))*43758.5);}`,
-      v: `vL=(float(gl_InstanceID)+1.)/${furLayers.n}.;vB=position;vec3 cb=vec3(0.,-.75,-.55);cb-=objectNormal*dot(cb,objectNormal);float cl=ns(position.xy*9.+position.z*7.);float fc=${face ? `mix(1.,.3,smoothstep(-.02,${face.toFixed(2)},position.z))` : '1.'};transformed+=objectNormal*${len.toFixed(4)}*vL*(.65+.6*cl)*fc+cb*fc*${(len * 0.95).toFixed(4)}*vL*vL+vec3(sin(uT*2.+position.y*6.),0.,cos(uT*1.7+position.x*5.))*${(len * 0.08).toFixed(4)}*vL*vL;`,
-      color: `vec3 q=vB*${den.toFixed(1)};vec3 c=floor(q);float rnd=h3(c);vec3 o=vec3(h3(c+7.),h3(c+13.),h3(c+29.))*.5+.25;float d=length(fract(q)-o);if(rnd<vL*.92||d>.62*(1.-vL*.72))discard;diffuseColor.rgb*=mix(.62,1.3,vL)*(.85+.36*rnd);`,
+      u: { uF: { value: new T3.Vector3(len, den, face) } },
+      vh: 'uniform vec3 uF;varying vec3 vB;varying float vL;',
+      fh: `uniform vec3 uF;varying vec3 vB;varying float vL;float h3(vec3 p){return fract(sin(dot(p,vec3(12.98,78.23,37.71)))*43758.5);}`,
+      v: `vL=(float(gl_InstanceID)+1.)/${furLayers.n}.;vB=position;vec3 cb=vec3(0.,-.75,-.55);cb-=objectNormal*dot(cb,objectNormal);float cl=ns(position.xy*9.+position.z*7.);float fc=uF.z>0.?mix(1.,.3,smoothstep(-.02,max(uF.z,.01),position.z)):1.;transformed+=objectNormal*uF.x*vL*(.65+.6*cl)*fc+cb*fc*uF.x*.95*vL*vL+vec3(sin(uT*2.+position.y*6.),0.,cos(uT*1.7+position.x*5.))*uF.x*.08*vL*vL;`,
+      color: `vec3 q=vB*uF.y;vec3 c=floor(q);float rnd=h3(c);vec3 o=vec3(h3(c+7.),h3(c+13.),h3(c+29.))*.5+.25;float d=length(fract(q)-o);if(rnd<vL*.92||d>.62*(1.-vL*.72))discard;diffuseColor.rgb*=mix(.62,1.3,vL)*(.85+.36*rnd);`,
     },
   ));
 }
