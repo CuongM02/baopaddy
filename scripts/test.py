@@ -356,6 +356,21 @@ with sync_playwright() as p:
  // bản lưu cũ chưa có phần này
  {v.setup({});const z=JSON.stringify([v.G.arm,v.G.gp,v.G.hp,v.G.wk]);v.setup({arm:{kiem:99,giao:'x'},gp:{mu:-7},hp:1e9,wk:'zzz'});ok(z.includes('"kiem":0')&&z.includes('"mu":-1')&&v.G.arm.kiem==5&&v.G.hp<=100&&v.G.wk=='kiem','bản lưu cũ hoặc hỏng vẫn mở được');v.setup(G)}
  const g=v.G;JSON.parse(keep).forEach((x,i)=>{g[K[i]]=x});v.rebuildHero();v.gearLook();v.pick(0);put(0,5,Math.PI);v.mobs.clear();s(1);return r}"""))
+    # thanh công cụ: kéo đổi chỗ, cất vào gùi, lấy ra lại
+    if not want or 'thanh' in want:
+        r=g.evaluate("""async()=>{const v=baopaddy,r=[],ok=(b,t)=>r.push((b?'ok ':'SAI ')+t),q=x=>document.querySelector(x),key=c=>{dispatchEvent(new KeyboardEvent('keydown',{code:c}));dispatchEvent(new KeyboardEvent('keyup',{code:c}))},bar=()=>v.G.bar.join(),now=()=>[...document.querySelectorAll('#bar>button')].map(b=>b.className.includes('trong')?'_':b.title).length;
+ document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);v.endBuild();if(v.inside)v.exitHouse();if(v.me.ride)v.ride();v.travel.quit();const q0=v.G.q,B0=[...v.G.bar];v.pick(null);v.bag();
+ const mid=e=>{const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]},drag=async(a,b)=>{q(b).scrollIntoView({block:'nearest'});const A=q(a),[x,y]=mid(A),[X,Y]=mid(q(b)),e=(n,t,x,y)=>t.dispatchEvent(new PointerEvent(n,{bubbles:true,pointerId:7,button:0,clientX:x,clientY:y}));e('pointerdown',A,x,y);e('pointermove',A,(x+X)/2,(y+Y)/2);const g=!!q('.keoG');e('pointermove',A,X,Y);e('pointerup',A,X,Y);await new Promise(k=>setTimeout(k,90));return g&&!q('.keoG')};
+ const g1=await drag('#bagBar [data-b="0"]','#bagBar [data-b="2"]');ok(g1&&bar()=='axe,can,hoe,pick,rod,lua,bi,bao,den,vk','kéo ô 1 sang ô 3 thì hai món đổi chỗ');
+ await drag('#bagBar [data-keo=rod]','#bagGrid');await drag('#bagBar [data-keo=vk]','#bagGrid');ok(bar()=='axe,can,hoe,pick,,lua,bi,bao,den,'&&q('#bagGrid [data-keo=rod]')&&q('#bagGrid [data-keo=vk]')&&!q('#bag').hidden,'kéo lên gùi thì cất, ô thành trống, món nằm trong gùi');
+ await drag('#bagGrid [data-keo=rod]','#bagBar [data-b="0"]');ok(bar()=='rod,can,hoe,pick,,lua,bi,bao,den,'&&q('#bagGrid [data-keo=axe]'),'kéo từ gùi xuống ô đang có món: món cũ về gùi');
+ q('#bagGrid [data-keo=axe]').click();q('#bagBar [data-b="4"]').click();ok(bar()=='rod,can,hoe,pick,axe,lua,bi,bao,den,','chọn món trong gùi rồi bấm ô trống thì đặt vào');
+ q('#bagInfo [data-doi="-1"]').click();key('Digit0');ok(bar()=='rod,can,hoe,,pick,lua,bi,bao,den,axe','nút dời trái và bấm phím số trong gùi: '+bar());
+ q('#bag').hidden=true;v.pick(null);key('Digit3');const a=v.sel;key('Digit4');const b=v.sel;key('Digit0');const c=v.sel;key('BracketRight');const d=v.sel;ok(a==0&&b==-1&&c==2&&d==4&&document.querySelectorAll('#bar>button').length==10&&now()==10,'phím số theo chỗ mới, ô trống là tay không, ] vòng về đầu: '+[a,b,c,d]);
+ v.G.q=9;v.setBar(v.G.bar);const t1=q('#qt').textContent;v.setBar(v.G.bar.map(k=>k=='axe'?'':k));const t2=q('#qt').textContent;ok(/phím 0/.test(t1)&&/trong gùi/.test(t2)&&v.sel==4,'câu nhắc việc chỉ đúng phím: '+t1+' / '+t2);
+ const s0=JSON.parse(JSON.stringify(v.G));v.setup(s0);const k1=bar();v.setup({...s0,bar:['hoe','hoe','xyz',5]});const k2=bar();v.setup({...s0,bar:undefined});const k3=bar();ok(k1=='rod,can,hoe,,pick,lua,bi,bao,den,'&&k2=='hoe,,,,,,,,,'&&k3=='hoe,can,axe,pick,rod,lua,bi,bao,den,vk','lưu lại cách xếp, bản lưu cũ hoặc hỏng vẫn mở được');
+ v.bag();v.setBar(['vk','','','','','','','','','']);v.bag();q('#barReset').click();ok(bar()=='hoe,can,axe,pick,rod,lua,bi,bao,den,vk'&&q('#barReset').hidden,'nút Xếp như cũ');q('#bag').hidden=true;v.G.q=q0;v.setBar(B0);v.pick(0);for(let i=0;i<3;i++)v.step(.05);return r}""")
+        print(r)
     # bốn thanh: máu, thức ăn, nước uống, sức bền
     if not want or 'doi' in want: print(g.evaluate("""async()=>{const v=baopaddy,G=v.G,me=v.me,N=G.need,r=[],s=(n,d=.05)=>{for(let i=0;i<n;i++)v.step(d)},ok=(b,t)=>r.push((b?'ok ':'SAI ')+t),q=x=>document.querySelector(x),kd=(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),key=c=>{kd(c,1);kd(c,0)},R=Math.round;
  document.querySelectorAll('.dlg').forEach(d=>d.hidden=true);v.endBuild();if(v.inside)v.exitHouse();if(me.ride)v.ride();v.travel.quit();me.swim=false;v.cam({fp:0});

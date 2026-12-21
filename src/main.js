@@ -156,6 +156,7 @@ import { makeTravel } from './travel.js';
 import { ARMS, ARMK, ARMT, ARMNEED, HON, HONNEED, GIAP, GIAPK, GIAPT, giapNeed, giapDef, softOf, healOf, armIc, giapIc, armN, giapN, QUAI, KHI, TOC, TOCK, DAN } from './wardata.js';
 import { armTiers, giapStr, warG, stepArms } from './arms.js';
 import { makeFight } from './fight.js';
+import { BAR0, fixBar, putBar, benchBar, dragSlots } from './hotbar.js';
 import { makeNeeds, feedOf, drinkOf, cleanNeed, BAU } from './needs.js';
 import { makeMobs, defOf } from './mobs.js';
 import { buildCamps, campCol, makeCamps, CAMPS, ALTARS } from './camps.js';
@@ -249,6 +250,7 @@ const fresh = () => ({
   need: { an: 100, uong: 100, ben: 100 }, // thức ăn, nước uống, sức bền (needs.js)
   bau: BAU, // bầu nước mang theo còn mấy ngụm
   sinh: 0, // đói, khát, mệt: 0 bật, 1 tắt
+  bar: [...BAR0], // thanh công cụ xếp thế nào: mỗi ô một khóa món, '' là ô trống (hotbar.js)
 });
 let fight = null, // máu, ra đòn (fight.js), mấy phần này dựng ở cuối tệp
   needs = null, // đói, khát, mệt (needs.js)
@@ -996,9 +998,36 @@ const PL = Array.from({ length: touch ? 3 : 5 }, () => {
 });
 
 /* ---------- giao diện ---------- */
-let sel = 0; // ô đang cầm trong thanh 1-9; -1 là tay không
+let sel = 0; // món đang cầm (số thứ tự trong ITEMS, không phải số ô trên thanh); -1 là tay không
 $('#bar').innerHTML = ITEMS.map((o, i) => `<button data-i="${i}" title="${o.n}" aria-label="${o.n}">${o.ic}<s>${(i + 1) % 10}</s><u></u>${o.k == 'can' ? '<var title="Nước trong bình"><b></b></var>' : ''}</button>`).join('');
-const slots = [...$('#bar').children];
+const slots = [...$('#bar').children], // nút của từng món, theo thứ tự ITEMS; món cất trong gùi thì nút nằm ngoài trang
+  holes = slots.map((_, p) => {
+    const b = document.createElement('button');
+    b.className = 'trong';
+    b.title = 'Ô trống';
+    b.innerHTML = `<s>${(p + 1) % 10}</s>`;
+    b.onclick = () => pick(null);
+    return b;
+  });
+const itemOf = (k) => ITEMS.findIndex((o) => o.k == k);
+/** Xếp các nút theo G.bar, đánh lại số phím. */
+function layBar() {
+  $('#bar').replaceChildren(
+    ...G.bar.map((k, p) => {
+      if (!k) return holes[p];
+      const b = slots[itemOf(k)];
+      b.querySelector('s').textContent = (p + 1) % 10;
+      return b;
+    }),
+  );
+}
+/** Chữ chỉ phím của món k, theo chỗ nó đang nằm trên thanh. */
+const phimOf = (k) => {
+  const p = G.bar.indexOf(k);
+  return p < 0 ? 'đang cất trong gùi' : touch ? `ô thứ ${p + 1}` : `phím ${(p + 1) % 10}`;
+};
+/** Câu có {khóa món} thì thay bằng phím của món đó. */
+const phimIn = (s) => s.replace(/\{(\w+)\}/g, (_, k) => phimOf(k));
 /** Hiện đúng món đang cầm: dụng cụ, hoặc vũ khí đang dùng. */
 const showHold = () => {
   const k = sel < 0 ? '' : sel == VK ? G.wk : ITEMS[sel].k;
@@ -1014,6 +1043,26 @@ const pick = (i) => {
 };
 /** Bấm số hoặc bấm ô: bấm lại đúng ô đang cầm thì cất đi thành tay không, bấm lần nữa thì cầm lại. */
 const choose = (i) => pick(i == sel ? null : i);
+/** Bấm số: ô p trên thanh; ô trống là tay không. */
+const chooseAt = (p) => (G.bar[p] ? choose(itemOf(G.bar[p])) : pick(null));
+/** Phím [ và ]: món liền trước, liền sau trên thanh, bỏ qua ô trống. */
+function pickNext(d) {
+  const n = G.bar.length;
+  let p = sel < 0 ? -1 : G.bar.indexOf(ITEMS[sel].k);
+  if (p < 0) p = d > 0 ? -1 : n;
+  for (let i = 0; i < n; i++) {
+    p = (p + d + n) % n;
+    if (G.bar[p]) return pick(itemOf(G.bar[p]));
+  }
+}
+/** Đổi cách xếp thanh công cụ. Cất đúng món đang cầm thì thành tay không. */
+function setBar(b) {
+  G.bar = b;
+  layBar();
+  if (sel >= 0 && !b.includes(ITEMS[sel].k)) pick(null);
+  ui();
+  SFX.pop();
+}
 slots.forEach((b, i) => (b.onclick = () => choose(i)));
 const seenN = () => Object.keys(G.seen).length,
   kindsN = () => Object.keys(G.found).length,
@@ -1036,7 +1085,7 @@ const seenN = () => Object.keys(G.seen).length,
 function ui() {
   $('#coin span').textContent = G.coin;
   $('#day').textContent = `Ngày ${G.day}, mùa ${SEA[G.sea]}${G.wx ? (G.sea == 3 ? ', tuyết rơi' : ', mưa') : ''}${marketDay(G.day) && G.h < 17 ? ', có chợ phiên' : ''}`;
-  $('#bar var b').style.width = min(1, G.water / wmax()) * 100 + '%';
+  slots[itemOf('can')].querySelector('var b').style.width = min(1, G.water / wmax()) * 100 + '%';
   slots.forEach((b, i) => {
     const n = G.seed[ITEMS[i].k];
     if (isSeed(i)) {
@@ -1047,7 +1096,7 @@ function ui() {
   favor.draw();
   const q = QUEST[G.q];
   $('#quest').hidden = !q;
-  if (q) $('#qt').textContent = `${q[2]}${q[1] > 1 ? ` (${min(qProg(q), q[1])}/${q[1]})` : ''}`;
+  if (q) $('#qt').textContent = `${phimIn(q[2])}${q[1] > 1 ? ` (${min(qProg(q), q[1])}/${q[1]})` : ''}`;
 }
 let toT;
 const toast = (s, n, ic) => {
@@ -1455,7 +1504,7 @@ function craft() {
     '<p class="lead">Nguyên liệu lấy trong thiên nhiên: chặt cây, đập đá, nhặt cỏ sợi, hoa dại, cát, đất sét. Công thức mới học từ dân làng.</p>' +
     `<h3>Nâng dụng cụ</h3>${Object.keys(TOOLN)
       .map(toolRow)
-      .join('')}<p class="lead">Thỏi kim loại nấu ở lò luyện (bấm B để xây lò). Quặng nằm trong các tảng đá có đốm màu và trong hầm mỏ.</p><h3>Vũ khí</h3>${ARMK.map(warRow).join('')}<p class="lead">Cầm vũ khí bằng phím 0, đổi món bằng phím R. Nanh, vỏ cứng, bụi hồn, tín vật rơi ra từ quái và trại bộ lạc (xem Sổ tay).</p><h3>Áo giáp</h3>${GIAPK.map(warRow).join('')}<h3>Khảm tim nguyên tố vào ${armN(G.wk, G.arm[G.wk])}</h3>${Object.keys(HON)
+      .join('')}<p class="lead">Thỏi kim loại nấu ở lò luyện (bấm B để xây lò). Quặng nằm trong các tảng đá có đốm màu và trong hầm mỏ.</p><h3>Vũ khí</h3>${ARMK.map(warRow).join('')}<p class="lead">Vũ khí: ${phimOf('vk')}, đổi món bằng phím R. Nanh, vỏ cứng, bụi hồn, tín vật rơi ra từ quái và trại bộ lạc (xem Sổ tay).</p><h3>Áo giáp</h3>${GIAPK.map(warRow).join('')}<h3>Khảm tim nguyên tố vào ${armN(G.wk, G.arm[G.wk])}</h3>${Object.keys(HON)
       .map(honRow)
       .join('')}<h3>Đi biển</h3>${ks
       .filter((k) => RECIPES[k].kind == 'gear')
@@ -2464,8 +2513,15 @@ $('#bWard').onclick = ward;
 /* gùi đồ: lưới ô đồ theo nhóm, thông tin món đang chọn, thanh công cụ 1-9 */
 let bagTab = 'all',
   bagSel = null;
+/** Icon, tên của món thứ i trong ITEMS theo bậc đang có. */
+const icItem = (i) => (i == VK ? armIc(G.wk, G.arm[G.wk]) : i < NT ? toolIc(ITEMS[i].k, G.tool[ITEMS[i].k]) : ITEMS[i].ic),
+  nItem = (i) => (i == VK ? armN(G.wk, G.arm[G.wk]) : i < NT ? toolN(ITEMS[i].k) : 'Hạt ' + ITEMS[i].n.toLowerCase());
 function bagItems() {
   const L = [];
+  // dụng cụ, hạt giống, vũ khí đã cất khỏi thanh công cụ
+  ITEMS.forEach((t, i) => {
+    if (!G.bar.includes(t.k)) L.push({ g: 'tool', k: '@' + t.k, keo: t.k, ic: icItem(i), n: nItem(i), c: isSeed(i) ? G.seed[t.k] || 0 : '', info: touch ? 'Kéo xuống một ô trên thanh công cụ' : 'Kéo xuống thanh công cụ, hoặc bấm phím số của ô muốn đặt', use: `<button data-ra="${t.k}">Đưa ra thanh</button>` });
+  });
   for (const [k, m] of Object.entries(MATS)) if (G.res[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: m.n, c: G.res[k], info: m.from });
   for (const [k, v] of Object.entries(G.prod)) if (v > 0) L.push({ g: 'food', k, ic: icOf(k), n: goods(k).n, c: v, info: `Bán ${goods(k).sell} xu một cái${healOf(k) ? `. Ăn vào: +${healOf(k)} máu${feedOf(k) ? `, +${feedOf(k)} thức ăn` : ''}${drinkOf(k) ? `, +${drinkOf(k)} nước` : ''}` : ''}`, use: healOf(k) ? `<button data-e="${k}">Ăn</button>` : '' });
   for (const k of ['moi', 'phan']) if (G.seed[k] > 0) L.push({ g: 'mat', k, ic: IC[k], n: RNAME[k], c: G.seed[k], info: k == 'moi' ? 'Tự dùng khi thả câu' : 'Tự bón khi gieo hạt' });
@@ -2477,23 +2533,32 @@ function bag() {
   const L = bagItems(),
     TABS = [
       ['all', 'Tất cả'],
+      ...(L.some((o) => o.g == 'tool') ? [['tool', 'Dụng cụ']] : []),
       ['mat', 'Nguyên liệu'],
       ['food', 'Nông sản, món ăn'],
       ['furn', 'Nội thất'],
     ],
-    show = L.filter((o) => bagTab == 'all' || o.g == bagTab),
+    show = L.filter((o) => bagTab == 'all' || !TABS.some((t) => t[0] == bagTab) || o.g == bagTab),
     n = max(24, Math.ceil(show.length / 6) * 6);
   $('#bagTabs').innerHTML = TABS.map(([k, t]) => `<button data-t="${k}" class="${k == bagTab ? 'on' : ''}">${t}</button>`).join('');
   $('#bagGrid').innerHTML = Array.from({ length: n }, (_, i) => {
     const o = show[i];
-    return o ? `<button class="slot ${bagSel == o.k ? 'pick' : ''}" data-s="${o.k}" title="${o.n}">${o.ic}<i>${o.c}</i></button>` : '<button class="slot empty" tabindex="-1"></button>';
+    return o ? `<button class="slot ${bagSel == o.k ? 'pick' : ''}" data-s="${o.k}" ${o.keo ? `data-keo="${o.keo}"` : ''} title="${o.n}">${o.ic}<i>${o.c}</i></button>` : '<button class="slot empty" tabindex="-1"></button>';
   }).join('');
-  const o = L.find((q) => q.k == bagSel);
-  $('#bagInfo').innerHTML = o ? `${o.use || ''}<b>${o.n}</b> ×${o.c}<br>${o.info}` : L.length ? 'Chọn một ô để xem món đồ.' : 'Gùi đang trống. Chặt cây, đập đá, thu hoạch để có đồ.';
-  $('#bagBar').innerHTML = ITEMS.map((t, i) => {
-    const c = isSeed(i) ? G.seed[t.k] || 0 : '';
-    return `<button class="slot bar ${i == sel ? 'on' : ''} ${isSeed(i) && !c ? 'zero' : ''}" data-b="${i}" title="${t.n}">${i == VK ? armIc(G.wk, G.arm[G.wk]) : i < NT ? toolIc(t.k, G.tool[t.k]) : t.ic}<s>${(i + 1) % 10}</s>${c !== '' ? `<i>${c}</i>` : ''}</button>`;
+  const o = L.find((q) => q.k == bagSel),
+    bk = bagSel?.[0] == '@' && G.bar.includes(bagSel.slice(1)) ? bagSel.slice(1) : null, // đang chọn một món trên thanh
+    bp = G.bar.indexOf(bk);
+  $('#bagInfo').innerHTML = bk
+    ? `<button data-cat="${bk}">Cất vào gùi</button><button data-doi="1" ${bp > 8 ? 'disabled' : ''} aria-label="Dời sang phải">›</button><button data-doi="-1" ${bp < 1 ? 'disabled' : ''} aria-label="Dời sang trái">‹</button><b>${nItem(itemOf(bk))}</b><br>Đang cầm, ${phimOf(bk)}`
+    : o ? `${o.use || ''}<b>${o.n}</b>${o.c === '' ? '' : ` ×${o.c}`}<br>${o.info}` : L.length ? 'Chọn một ô để xem món đồ.' : 'Gùi đang trống. Chặt cây, đập đá, thu hoạch để có đồ.';
+  $('#bagBar').innerHTML = G.bar.map((k, p) => {
+    const s = `<s>${(p + 1) % 10}</s>`;
+    if (!k) return `<button class="slot bar empty" data-b="${p}" title="Ô trống">${s}</button>`;
+    const i = itemOf(k),
+      c = isSeed(i) ? G.seed[k] || 0 : '';
+    return `<button class="slot bar ${i == sel ? 'on' : ''} ${isSeed(i) && !c ? 'zero' : ''}" data-b="${p}" data-keo="${k}" title="${nItem(i)}">${icItem(i)}${s}${c !== '' ? `<i>${c}</i>` : ''}</button>`;
   }).join('');
+  $('#barReset').hidden = G.bar.every((k, p) => k == BAR0[p]);
   const sp = SPECIES[G.look.sp] || SPECIES.capy;
   $('#bagMe').innerHTML = `${sp.human ? 'Bạn' : sp.n + ' của bạn'}<small>${G.coin} xu · ngày ${G.day} · ${Object.values(G.res).reduce((a, b) => a + b, 0)} nguyên liệu${G.sinh ? '' : ` · bầu ${G.bau}/${BAU}`}</small><small class="gear">${GIAPK.map((k) => `<i class="${G.gp[k] < 0 ? 'no' : ''}" title="${G.gp[k] < 0 ? 'Chưa có ' + GIAP[k].n.toLowerCase() : giapN(k, G.gp[k])}">${giapIc(k, G.gp[k])}</i>`).join('')}<b>${IC.mau}${Math.ceil(G.hp)}/${fight.maxHp()}</b><b>đỡ ${pct(G.gp)}%</b></small>`;
   $('#bag').hidden = false;
@@ -2509,6 +2574,10 @@ $('#bagGrid').onclick = (e) => {
 $('#bagInfo').onclick = (e) => {
   const an = e.target.closest('[data-e]');
   if (an) return fight.eat(an.dataset.e), bag();
+  const t = e.target.closest('[data-ra],[data-cat],[data-doi]')?.dataset;
+  if (t?.ra) return toBar(t.ra, G.bar.indexOf(''));
+  if (t?.cat) return toBag(t.cat);
+  if (t?.doi) return toBar(bagSel.slice(1), G.bar.indexOf(bagSel.slice(1)) + +t.doi);
   const b = e.target.closest('[data-c]');
   if (!b) return;
   $('#bag').hidden = true;
@@ -2516,7 +2585,45 @@ $('#bagInfo').onclick = (e) => {
 };
 $('#bagBar').onclick = (e) => {
   const b = e.target.closest('[data-b]');
-  if (b) (choose(+b.dataset.b), bag());
+  if (!b) return;
+  const p = +b.dataset.b,
+    k = G.bar[p],
+    cu = bagSel?.[0] == '@' ? bagSel.slice(1) : null;
+  // đang chọn một món cất trong gùi rồi bấm ô trống: đặt món đó vào
+  if (!k && cu && !G.bar.includes(cu)) return toBar(cu, p);
+  chooseAt(p);
+  bagSel = k && sel == itemOf(k) ? '@' + k : null;
+  bag();
+};
+/** Đặt món k vào ô p của thanh công cụ, hoặc cất vào gùi, rồi vẽ lại gùi với món đó đang được chọn. */
+function toBar(k, p) {
+  if (!(p >= 0 && p < G.bar.length)) return;
+  setBar(putBar(G.bar, k, p));
+  pick(itemOf(k));
+  bagSel = '@' + k;
+  bag();
+}
+function toBag(k) {
+  setBar(benchBar(G.bar, k));
+  bagTab = 'all';
+  bagSel = '@' + k;
+  bag();
+}
+// kéo: thả vào ô trên thanh thì đặt, đổi chỗ; kéo từ thanh lên phần gùi thì cất
+const inBag = (k, el) => G.bar.includes(k) && el?.closest('.bagR') && !el.closest('#bagBar');
+dragSlots(
+  $('#bag'),
+  (k, el) => el?.closest('[data-b]') || (inBag(k, el) && $('#bagGrid')),
+  (k, el) => {
+    const b = el.closest('[data-b]');
+    if (b) toBar(k, +b.dataset.b);
+    else if (inBag(k, el)) toBag(k);
+  },
+);
+$('#barReset').onclick = () => {
+  setBar([...BAR0]);
+  bagSel = null;
+  bag();
 };
 $('#bBag').onclick = bag;
 
@@ -3199,7 +3306,7 @@ function ctx0() {
   const it = sel >= 0 ? ITEMS[sel].k : null; // null: tay không (vẫn nói chuyện, vuốt ve, nhặt, hái được)
   if (fo && fo.mat) {
     const m = MATS[fo.k];
-    if (m.tool && it != m.tool) return { n: `Cầm ${m.tool == 'hoe' ? 'cuốc (phím 1)' : 'cuốc chim (phím 4)'} để lấy ${m.n.toLowerCase()}`, f: SFX.no };
+    if (m.tool && it != m.tool) return { n: `Cầm ${m.tool == 'hoe' ? 'cuốc' : 'cuốc chim'} (${phimOf(m.tool)}) để lấy ${m.n.toLowerCase()}`, f: SFX.no };
     return { n: (fo.k == 'set' ? 'Đào ' : fo.k == 'quang' ? 'Đập ' : fo.k == 'soi' ? 'Cắt ' : 'Lấy ') + m.n.toLowerCase(), f: () => gather(fo) };
   }
   if (fo) return { n: 'Nhặt ' + FORAGE[fo.k].n.toLowerCase(), f: () => gather(fo) };
@@ -3456,7 +3563,7 @@ function ctxYard(k, t, it, x, y, z) {
   const c = CROPS[t.c].n.toLowerCase();
   if (t.g >= 1) return { n: `${CROPS[t.c].n} của ${yard.n} chín rồi`, tile: 1, f: SFX.no };
   if (t.w > 0) return { n: `${CROPS[t.c].n} của ${yard.n}, đã tưới`, tile: 1, f: SFX.no };
-  if (it != 'can') return { n: `${CROPS[t.c].n} của ${yard.n}, đất khô: cầm bình tưới (phím 2) để tưới giúp`, tile: 1, f: SFX.no };
+  if (it != 'can') return { n: `${CROPS[t.c].n} của ${yard.n}, đất khô: cầm bình tưới (${phimOf('can')}) để tưới giúp`, tile: 1, f: SFX.no };
   if (!(G.water > 0)) return { n: 'Hết nước, ra ao hay hồ múc', tile: 1, f: SFX.no };
   return {
     n: 'Tưới giúp ' + c,
@@ -4217,6 +4324,7 @@ addEventListener('keydown', (e) => {
     $(shut).hidden = true;
     return;
   }
+  if (!$('#bag').hidden && bagSel?.[0] == '@' && /^Digit\d$/.test(e.code)) return toBar(bagSel.slice(1), (+e.code[5] + 9) % 10);
   if (modal()) {
     if (e.code == 'Tab') e.preventDefault();
     return;
@@ -4248,15 +4356,15 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     bag();
   }
-  if (/^Digit\d$/.test(e.code)) choose((+e.code[5] + 9) % 10);
+  if (/^Digit\d$/.test(e.code)) chooseAt((+e.code[5] + 9) % 10);
   if (e.code == 'KeyH') fight.eat();
   if (e.code == 'KeyN') needs.drink();
   if (e.code == 'KeyQ' && (away() || me.swim)) return travel.canDive() && travel.dive(); // dưới nước, trên lưng chim: Q là xuống
   if (e.code == 'KeyG') travel.call();
   if (e.code == 'KeyQ') fight.roll(); // trên bờ: Q là né
   // [ ] chuyển ô trước, ô sau
-  if (e.code == 'BracketLeft') pick(sel < 0 ? -1 : sel - 1);
-  if (e.code == 'BracketRight') pick(sel < 0 ? 0 : sel + 1);
+  if (e.code == 'BracketLeft') pickNext(-1);
+  if (e.code == 'BracketRight') pickNext(1);
   if (e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => (keys[e.code] = 0));
@@ -6292,6 +6400,7 @@ function setup(s) {
   for (const k of ['kham', 'mob', 'camp', 'boss', 'dan', 'rg']) G[k] = { ...G[k] };
   G.dem = { ...f.dem, ...G.dem };
   G.need = cleanNeed(G.need);
+  G.bar = fixBar(G.bar);
   G.bau = clamp(Number.isFinite(G.bau) ? G.bau | 0 : BAU, 0, BAU);
   G.sinh = G.sinh ? 1 : 0;
   G.hp = clamp(+G.hp || 100, 1, 100 + 10 * Object.keys(G.boss).length);
@@ -6367,7 +6476,11 @@ function setup(s) {
   curB = -1;
   season(1);
   ui();
-  pick(0);
+  layBar();
+  {
+    const k = G.bar.find((q) => q);
+    pick(k ? itemOf(k) : null); // cầm sẵn món đầu tiên trên thanh
+  }
 }
 /** Điện thoại chơi nằm ngang. Android: vào toàn màn hình rồi khóa hướng ngang; iPhone không cho khóa nên chỉ có màn nhắc #turn (style.css). */
 const phone = touch && min(screen.width, screen.height) < 600;
@@ -6598,7 +6711,7 @@ secret = makeSecret({ G: () => G, me, scene, SFX, burst, prize, gear: fight.gear
 function warHint(dt) {
   if (G.hq || !fight.hot(12)) return;
   G.hq = 1;
-  toast(touch ? 'Bấm ô Vũ khí rồi bấm Làm để đánh' : 'Phím 0 cầm vũ khí, E đánh, Q né, H ăn', 'Quái vật!', IC.vk);
+  toast(touch ? 'Bấm ô Vũ khí rồi bấm Làm để đánh' : phimIn('Vũ khí: {vk}. E đánh, Q né, H ăn'), 'Quái vật!', IC.vk);
 }
 window.baopaddy = window.vuon = {
   get G() {
@@ -6608,6 +6721,7 @@ window.baopaddy = window.vuon = {
     return sel;
   },
   needs,
+  setBar,
   settings,
   feedOf,
   drinkOf,

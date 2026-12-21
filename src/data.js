@@ -209,7 +209,7 @@ export const ITEMS = [
   ['bi'],
   ['bao'],
   ['den'],
-  ['vk', 'Vũ khí'], // ô phím 0: món vũ khí đang dùng (icon đặt trong wardata.js)
+  ['vk', 'Vũ khí'], // món vũ khí đang dùng (icon đặt trong wardata.js)
 ].map(([k, n, p]) => ({ k, n: n || CROPS[k].n, p: p || (CROPS[k] && CROPS[k].buy), ic: CROPS[k] ? seedIc(k) : IC[k] }));
 export const SEA = ['xuân', 'hạ', 'thu', 'đông'];
 export const QUEST = [
@@ -222,8 +222,8 @@ export const QUEST = [
   ['ride', 1, 'Cưỡi trâu (phím F)'],
   ['sit', 1, 'Ngồi sưởi bên lửa trại'],
   ['sleep', 1, 'Về nhà sàn ngủ một giấc'],
-  ['chop', 2, 'Chặt 2 cây bằng rìu (phím 3)'],
-  ['mine', 2, 'Đập 2 tảng đá bằng cuốc chim (phím 4)'],
+  ['chop', 2, 'Chặt 2 cây bằng rìu ({axe})'],
+  ['mine', 2, 'Đập 2 tảng đá bằng cuốc chim ({pick})'],
   ['seen', 2, 'Khám phá 2 vùng đất mới (phím M xem bản đồ)'],
   ['forage', 4, 'Nhặt 4 món quà thiên nhiên lấp lánh'],
   ['craft', 1, 'May một món đồ ở bàn chế tạo cạnh nhà (phím E)'],
@@ -261,7 +261,7 @@ export const QUEST = [
   ['lac', 1, 'Đánh trống đồng trên Đảo Hải Âu giữa biển, tặng lam ngọc cho Chim Lạc'],
   ['tl', 3, 'Kết bạn với Thuồng Luồng ở Vực Thẳm: tặng ngọc trai trong 3 ngày'],
   ['seen', 18, 'Đặt chân tới đủ 18 vùng đất và biển'],
-  ['ha', 4, 'Hạ 4 con quái (phím 0 cầm vũ khí, E đánh, Q né, H ăn hồi máu)'],
+  ['ha', 4, 'Hạ 4 con quái (vũ khí: {vk}, E đánh, Q né, H ăn hồi máu)'],
   ['vukhi', 1, 'Làm thêm một món vũ khí, hoặc nâng kiếm lên bậc đồng (bàn chế tạo)'],
   ['giap', 2, 'Làm 2 món áo giáp ở bàn chế tạo (da thú rơi từ heo rừng, sói)'],
   ['rbm', 1, 'Tìm một rương bí mật: mỗi ngày hiện ở chỗ khác, hỏi dân làng xem ở đâu'],
